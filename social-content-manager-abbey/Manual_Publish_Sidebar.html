@@ -14,16 +14,17 @@ img{max-width:100%;max-height:180px;object-fit:contain;border:1px solid #ddd}
 <a id="article" class="action secondary" target="_blank" rel="noopener">Open original article</a>
 <a id="login" class="action" target="_blank" rel="noopener">Open publishing platform</a>
 <label for="url">Optional: URL of the post after publishing</label><input id="url" style="width:100%;padding:8px;box-sizing:border-box" placeholder="Paste published post URL (optional)">
-<button id="mark" type="button" onclick="markPublished()">Mark Published</button>
+<button id="mark" type="button" disabled onclick="markPublished()">Mark Published</button>
 <p class="muted">Only mark Published after you have posted it on the platform. No automatic publishing takes place.</p>
 <dialog id="notice" style="width:90%;box-sizing:border-box;padding:12px"><h3 id="noticeTitle">Notice</h3><textarea id="noticeText" readonly style="min-height:120px"></textarea><button type="button" id="noticeCopy" class="secondary">Copy message</button><button type="button" id="noticeOk">OK</button></dialog>
+<input type="hidden" id="selectedPostId" value="<?= postId ?>">
 <script>
 const notice=document.getElementById('notice');let clipboardFallback=null;
 document.getElementById('noticeOk').onclick=()=>{notice.close();if(clipboardFallback){clipboardFallback.focus();clipboardFallback.select();clipboardFallback=null;}};
 notice.addEventListener('cancel',e=>e.preventDefault());
 document.getElementById('noticeCopy').onclick=async()=>{const a=document.getElementById('noticeText');a.focus();a.select();try{await navigator.clipboard.writeText(a.value);document.getElementById('noticeCopy').textContent='Copied';}catch(e){document.getElementById('noticeCopy').textContent='Press Ctrl+C';}};
 function showNotice(text,error){document.getElementById('noticeTitle').textContent=error?'Error / warning':'Notice';document.getElementById('noticeText').value=String(text);document.getElementById('noticeCopy').textContent='Copy message';if(!notice.open)notice.showModal();}
-const postId=<?= JSON.stringify(postId) ?>;
+const postId=document.getElementById("selectedPostId").value.trim();
 let post=null;
 function status(text,error,quiet){const el=document.getElementById('status');el.textContent=text;el.className=error?'warn':'muted';if(!quiet)showNotice(text,error)}
 google.script.run.withSuccessHandler(p=>{
