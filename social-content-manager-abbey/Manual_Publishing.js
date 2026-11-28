@@ -159,8 +159,10 @@ function scm_manualEnablePlatforms_() {
   }
 }
 function scm_manualGetPost(postId) {
-  const row=scm_rows_(SCM.queue).rows.find(r=>String(r.item['Social Post ID'])===String(postId));
-  if(!row)throw new Error('Post not found');
+  const id=String(postId||'').trim();
+  const matches=scm_rows_(SCM.queue).rows.filter(r=>String(r.item['Social Post ID']||'').trim()===id);
+  if(!id || matches.length!==1)throw new Error('Post ID '+JSON.stringify(id)+' matched '+matches.length+' rows in Social Posts Queue; expected exactly one.');
+  const row=matches[0];
   const p=row.item;
   return {id:postId,platform:String(p.Platform),text:String(p['Draft Text']||''),
     image:String(p['Prepared JPG URL']||''),article:String(p['Article URL']||''),
