@@ -169,11 +169,17 @@ function scm_manualGetPost(postId) {
     title:String(p.Platform)==='PINTEREST'?scm_pinterestTitle_(scm_pinterestArticle_(p),scm_pinterestImage_(p)):''};
 }
 function scm_openManualPublisher() {
-  const sheet=scm_book_().getActiveSheet();
-  if(sheet.getName()!==SCM_MANUAL.ready)throw new Error('Select a post row on Ready to Publish first.');
-  const row=sheet.getActiveRange().getRow();
+  const book=SpreadsheetApp.getActiveSpreadsheet();
+  if(!book || book.getId()!==SCM.id)throw new Error('Open the Social Content Manager spreadsheet first.');
+  const selection=book.getSelection();
+  const sheet=selection.getActiveSheet();
+  if(!sheet || sheet.getName()!==SCM_MANUAL.ready)throw new Error('Select a post row on Ready to Publish first. Active worksheet: '+(sheet?sheet.getName():'none'));
+  const cell=selection.getCurrentCell();
+  if(!cell)throw new Error('Select a cell in the post row first.');
+  const row=cell.getRow();
   if(row<2)throw new Error('Select a post row, not the heading.');
-  const id=String(sheet.getRange(row,5).getValue()||'');
+  const id=String(sheet.getRange(row,5).getValue()||'').trim();
+  if(!id)throw new Error('No Social Post ID found in column E of row '+row+'. Select a populated post row.');
   const template=HtmlService.createTemplateFromFile('Manual_Publish_Sidebar');
   template.postId=id;
   SpreadsheetApp.getUi().showSidebar(template.evaluate().setTitle('Publish prepared post'));
