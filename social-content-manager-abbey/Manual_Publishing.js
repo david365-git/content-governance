@@ -34,11 +34,10 @@ function scm_manualText_(p,article,image) {
   const caption=String(image?.['Distinct Post Angle']||image?.['Original Alt / Caption']||'').trim();
   const raw=String(p['Draft Text']||'').trim();
   const paragraphs=raw.split(/\n\s*\n/).filter(Boolean);
-  const fact=(paragraphs.find(x=>x.length>65&&!x.includes('https://'))||caption||title).slice(0,330);
+  const fact=paragraphs.find(x=>x.length>65&&!x.includes('https://')&&x.trim().toLowerCase()!==caption.toLowerCase())||'';
   if(String(p.Platform)==='X') {
-    const base=(caption||title).slice(0,82)+' — '+fact.slice(0,110);
-    // Reserve 24 URL characters plus separators under the standard X limit.
-    return base.slice(0,245)+'\n'+source;
+    const base=[caption||title,fact].find(t=>t&&t.length<=240)||title;
+    return (base.length<=240?base:'Read the full floor care project')+'\n'+source;
   }
   if(String(p.Platform)==='PINTEREST')return scm_pinterestCaption_(p,article,image);
   if(String(p.Platform)==='FACEBOOK')return [caption||title,fact,'See the full Abbey Floor Care project:',source].filter(Boolean).join('\n\n');
@@ -132,7 +131,7 @@ function scm_manualRefreshViews_() {
       String(p['Article Post ID']||''),String(p['Opportunity ID']||''),
       String(p['Published UTC']||''),String(p['Platform Post ID']||''),
       String(p.Platform)==='PINTEREST'?scm_pinterestBoardFor_(article,image):'',
-      String(p.Platform)==='PINTEREST'?scm_pinterestTitle_(article,image):''];
+      String(p.Platform)==='PINTEREST'?String(p['Pinterest Pin Title']||scm_pinterestTitle_(article,image)):''];
   };
   const ready=queue.filter(r=>!['PUBLISHED','PAUSED','REJECTED'].includes(String(r.item['Publication Status'])) &&
     !['REJECTED','PAUSED'].includes(String(r.item.Approval)) &&
@@ -168,7 +167,7 @@ function scm_manualGetPost(postId) {
     image:String(p['Prepared JPG URL']||''),article:String(p['Article URL']||''),
     status:String(p['Publication Status']),login:SCM_MANUAL.destinations[String(p.Platform)]||'',
     board:String(p.Platform)==='PINTEREST'?scm_pinterestBoardFor_(scm_pinterestArticle_(p),scm_pinterestImage_(p)):'',
-    title:String(p.Platform)==='PINTEREST'?scm_pinterestTitle_(scm_pinterestArticle_(p),scm_pinterestImage_(p)):''};
+    title:String(p.Platform)==='PINTEREST'?String(p['Pinterest Pin Title']||scm_pinterestTitle_(scm_pinterestArticle_(p),scm_pinterestImage_(p))):''};
 }
 function scm_openManualPublisher() {
   const book=SpreadsheetApp.getActiveSpreadsheet();

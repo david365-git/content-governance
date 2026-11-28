@@ -3,7 +3,7 @@ const SCM_IMAGE_DEFAULTS = [
   ['GBP','YES',1200,900,90,'WIDTH','#FFFFFF'],
   ['FACEBOOK','NO',1200,630,90,'WIDTH','#FFFFFF'],
   ['X','NO',1200,675,90,'WIDTH','#FFFFFF'],
-  ['PINTEREST','YES',1000,1500,90,'WIDTH','#FFFFFF']
+  ['PINTEREST','YES',1000,400,90,'WIDTH','#FFFFFF']
 ];
 function scm_imageSettings_() {
   const book=scm_book_();
@@ -33,6 +33,21 @@ function scm_imageSettings_() {
       }
     }
     props.setProperty('SCM_FULL_WIDTH_SETTINGS_MIGRATED','YES');
+  }
+  // Migrate only the old exact Pinterest default; preserve other custom settings.
+  if(props.getProperty('SCM_PIN_NATURAL_RATIO_MIGRATED')!=='YES') {
+    const values=sheet.getDataRange().getValues(), keys=values[0].map(String);
+    const ix=k=>keys.indexOf(k);
+    if(['Platform','Width','Height','Fit','Background','Quality'].every(k=>ix(k)>=0)){
+      for(let i=1;i<values.length;i++){
+        const r=values[i];
+        if(String(r[ix('Platform')]).toUpperCase()==='PINTEREST' && Number(r[ix('Width')])===1000 &&
+           Number(r[ix('Height')])===1500 && String(r[ix('Fit')]).toUpperCase()==='WIDTH' &&
+           String(r[ix('Background')]).toUpperCase()==='#FFFFFF' && Number(r[ix('Quality')])===90)
+          sheet.getRange(i+1,ix('Height')+1).setValue(400);
+      }
+    }
+    props.setProperty('SCM_PIN_NATURAL_RATIO_MIGRATED','YES');
   }
   const data=sheet.getDataRange().getValues();
   const keys=data.shift().map(String);
@@ -141,6 +156,7 @@ function scm_autoPrepareQueuedImages() {
       if(g.previous)scm_updateRow_(jobs,g.previous.number,job);
       else scm_append_('Image Processing',job);
       props.setProperty(holdKey,String(Date.now()));
+      scm_notice_('Image '+g.id+' / '+g.platform+': '+String(e.message||e));
       held++;
     }
   }

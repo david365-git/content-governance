@@ -35,7 +35,7 @@ google.script.run.withSuccessHandler(p=>{
  document.getElementById('login').href=p.login;
  document.getElementById('article').href=p.article;
  if(p.image){document.getElementById('save').href=p.image;
-   const img=document.createElement('img');img.src=p.image;img.alt='Prepared photograph';
+   const img=document.createElement('img');img.src=p.image;img.alt='Prepared photograph';img.onerror=()=>status('Prepared JPG could not be loaded. Do not publish until image is checked.',true);
    document.getElementById('image').appendChild(img);
  }else {document.getElementById('save').style.display='none'}
  document.getElementById('mark').disabled=!p.image||p.status==='PUBLISHED';

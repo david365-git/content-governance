@@ -19,6 +19,9 @@ function onOpen() {
     .addSeparator()
     .addItem('Build / refresh manual publishing', 'scm_buildManualPublishingMenu')
     .addItem('Open selected post', 'scm_openManualPublisherMenu')
+    .addSeparator()
+    .addItem('Create AI social copy previews', 'scm_socialPreviewMenu')
+    .addItem('Apply selected AI social rewrites', 'scm_socialApplyMenu')
     .addToUi();
 }
 
@@ -230,10 +233,10 @@ function scm_runMenuNotice_(label, action, silentSuccess) {
   if (!failure && silentSuccess) return result;
   if (result !== undefined && result !== null) {
     // Render counts/status and diagnostic results, not draft text or credentials.
-    messages.push(JSON.stringify(result, null, 2));
+    messages.push(scm_formatNoticeResult_(result));
   }
   if (!messages.length) messages.push('Operation completed.');
-  scm_showNotice_(label + (failure ? ' — Error' : ' — Result'), messages.join('\n\n'));
+  scm_showNotice_(label + (failure ? ' — Error' : ' — Result'), [...new Set(messages)].join('\n\n'));
   return result;
 }
 function scm_checkSetupMenu() { return scm_runMenuNotice_("Check setup", scm_checkSetup); }
@@ -244,3 +247,17 @@ function scm_previewDueGBPMenu() { return scm_runMenuNotice_("Preview scheduled 
 function scm_logDryRunGBPMenu() { return scm_runMenuNotice_("Log GBP dry run", scm_logDryRunGBP); }
 function scm_buildManualPublishingMenu() { return scm_runMenuNotice_("Build / refresh manual publishing", scm_buildManualPublishing); }
 function scm_openManualPublisherMenu() { return scm_runMenuNotice_("Open selected post", scm_openManualPublisher, true); }
+
+function scm_formatNoticeResult_(value, level) {
+  const indent='  '.repeat(level||0);
+  if(value===null || typeof value!=='object')return String(value);
+  if(Array.isArray(value))return value.map(v=>indent+'• '+scm_formatNoticeResult_(v,(level||0)+1)).join('\n');
+  return Object.keys(value).map(key=>{
+    const label=key.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/_/g,' ');
+    const v=value[key];
+    return indent+label.charAt(0).toUpperCase()+label.slice(1)+
+      (v!==null&&typeof v==='object'?'\n'+scm_formatNoticeResult_(v,(level||0)+1):': '+String(v));
+  }).join('\n');
+}
+function scm_socialPreviewMenu(){return scm_runMenuNotice_('Create AI social copy previews',scm_socialPreview);}
+function scm_socialApplyMenu(){return scm_runMenuNotice_('Apply selected AI social rewrites',scm_socialApply);}
