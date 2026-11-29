@@ -49,6 +49,7 @@ function scm_createFacebookAndXDrafts() {
   const queue=scm_rows_(SCM.queue),existing=new Set(queue.rows.map(r=>String(r.item.Platform)+'|'+String(r.item['Opportunity ID'])));
   const articles=new Map(scm_rows_(SCM.articles).rows.map(r=>[String(r.item['Article Post ID']),r.item]));
   const images=new Map(scm_rows_(SCM.images).rows.map(r=>[String(r.item['Opportunity ID']),r.item]));
+  scm_socialColumns_(queue.sheet,queue.keys,['Machine Draft Fingerprint']);
   let created=0;
   for(const row of queue.rows) {
     const p=row.item;
@@ -65,6 +66,8 @@ function scm_createFacebookAndXDrafts() {
         'Notes':'Automatically derived from the source article for manual publishing; not posted.'
       });
       newPost['Draft Text']=scm_manualText_(newPost,articles.get(String(p['Article Post ID'])),images.get(String(p['Opportunity ID'])));
+      newPost['Machine Draft Fingerprint']=scm_socialFingerprint_(newPost['Draft Text']);
+      newPost['Pinterest Pin Title']='';
       scm_append_(SCM.queue,newPost);
       existing.add(key);created++;
     }

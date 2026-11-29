@@ -20,6 +20,7 @@ function onOpen() {
     .addItem('Build / refresh manual publishing', 'scm_buildManualPublishingMenu')
     .addItem('Open selected post', 'scm_openManualPublisherMenu')
     .addSeparator()
+    .addItem('Improve social drafts automatically', 'scm_socialImproveMenu')
     .addItem('Create AI social copy previews', 'scm_socialPreviewMenu')
     .addItem('Apply selected AI social rewrites', 'scm_socialApplyMenu')
     .addToUi();
@@ -261,3 +262,5 @@ function scm_formatNoticeResult_(value, level) {
 }
 function scm_socialPreviewMenu(){return scm_runMenuNotice_('Create AI social copy previews',scm_socialPreview);}
 function scm_socialApplyMenu(){return scm_runMenuNotice_('Apply selected AI social rewrites',scm_socialApply);}
+
+function scm_socialImproveMenu(){return scm_runMenuNotice_('Improve social drafts automatically',scm_socialImprove);}
