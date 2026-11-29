@@ -1,59 +1,66 @@
 <!DOCTYPE html><html><head><base target="_blank"><style>
-body{font:14px Arial,sans-serif;padding:14px;color:#26352b}h3{margin:0 0 10px}
-button,a.action{display:block;box-sizing:border-box;width:100%;padding:11px;margin:9px 0;border:0;border-radius:6px;background:#236c46;color:#fff;text-align:center;text-decoration:none;cursor:pointer;font:inherit}
+body{font:14px Arial,sans-serif;padding:12px;color:#26352b}h3{margin:0 0 10px;font-size:17px}
+button,a.action{display:block;box-sizing:border-box;width:100%;padding:10px;margin:7px 0;border:0;border-radius:6px;background:#236c46;color:#fff;text-align:center;text-decoration:none;cursor:pointer;font:inherit}
 button.secondary,a.secondary{background:#eef4f0;color:#245337;border:1px solid #c6d8cd}
-textarea{width:100%;min-height:175px;box-sizing:border-box;font:13px Arial;line-height:1.5;padding:9px}
-img{max-width:100%;max-height:180px;object-fit:contain;border:1px solid #ddd}
-.warn{color:#a33}.muted{color:#66756d;font-size:12px}#status{min-height:24px;margin:12px 0}
+button:disabled{opacity:.45;cursor:default}textarea,input{width:100%;box-sizing:border-box;font:13px Arial;line-height:1.5;padding:8px}textarea{min-height:125px;resize:vertical}img{width:100%;max-height:260px;object-fit:contain;border:1px solid #ddd}
+.warn{color:#a33}.muted{color:#66756d;font-size:12px}#status{margin:8px 0}label{display:block;font-weight:bold;margin-top:12px}#filename{overflow-wrap:anywhere}hr{border:0;border-top:1px solid #ddd;margin:16px 0}[hidden]{display:none!important}
 </style></head><body>
 <h3 id="heading">Prepared social post</h3><div id="status">Loading…</div>
-<div id="board" class="muted" style="margin:8px 0"></div><div id="image"></div><p class="muted">Use Open/Save JPG, then save the image to your PC if your browser does not download it directly.</p>
-<a id="save" class="action secondary" target="_blank" rel="noopener">Open / Save JPG</a>
-<div id="pintitle" style="display:none"><label for="pintext">Pinterest Pin title</label><input id="pintext" readonly style="width:100%;box-sizing:border-box;padding:9px"><button class="secondary" type="button" onclick="copyPinTitle()">Copy Pinterest title</button></div><textarea id="copytext" readonly></textarea>
-<button id="copy" type="button" onclick="copyPost()">Copy post wording and article link</button>
+<section id="content" hidden>
+<div id="board" hidden><label>Pinterest board</label><input id="boardText" readonly><button class="secondary" onclick="copyField('boardText','Board name')">Copy board name</button></div>
+<div id="image"></div><div id="filename" class="muted"></div>
+<button id="download" class="secondary" onclick="downloadJpg()" disabled>Download named JPG</button>
+<a id="save" class="action secondary" target="_blank" rel="noopener">Open JPG in browser</a>
+<div id="pintitle" hidden><label for="pintext">Pinterest Pin title</label><textarea id="pintext" readonly style="min-height:55px"></textarea><button class="secondary" onclick="copyField('pintext','Pin title')">Copy Pinterest title</button></div>
+<label id="copyLabel" for="copytext">Post wording</label><textarea id="copytext" readonly></textarea>
+<button id="copy" onclick="copyField('copytext','Post wording')">Copy post wording</button>
+<label for="articleText">Article / destination URL</label><input id="articleText" readonly>
+<button class="secondary" onclick="copyField('articleText','Destination URL')">Copy destination URL</button>
 <a id="article" class="action secondary" target="_blank" rel="noopener">Open original article</a>
 <a id="login" class="action" target="_blank" rel="noopener">Open publishing platform</a>
-<label for="url">Optional: URL of the post after publishing</label><input id="url" style="width:100%;padding:8px;box-sizing:border-box" placeholder="Paste published post URL (optional)">
-<button id="mark" type="button" disabled onclick="markPublished()">Mark Published</button>
-<p class="muted">Only mark Published after you have posted it on the platform. No automatic publishing takes place.</p>
-<dialog id="notice" style="width:90%;box-sizing:border-box;padding:12px"><h3 id="noticeTitle">Notice</h3><textarea id="noticeText" readonly style="min-height:120px"></textarea><button type="button" id="noticeCopy" class="secondary">Copy message</button><button type="button" id="noticeOk">OK</button></dialog>
+<hr><label for="url">Published post URL (recommended)</label><input id="url" placeholder="Paste published post URL">
+<label style="font-weight:normal"><input id="confirmPublished" type="checkbox" style="width:auto" onchange="updateMark()"> I have already published this post on the platform.</label>
+<button id="mark" disabled onclick="markPublished()">Mark Published</button>
+<p class="muted">Records an existing publication only. Never publishes externally.</p></section>
+<dialog id="notice" style="width:90%;box-sizing:border-box;padding:12px"><h3 id="noticeTitle">Notice</h3><textarea id="noticeText" readonly style="min-height:120px"></textarea><button id="noticeCopy" class="secondary">Copy message</button><button id="noticeOk">OK</button></dialog>
 <input type="hidden" id="selectedPostId" value="<?= postId ?>">
 <script>
-const notice=document.getElementById('notice');let clipboardFallback=null;
-document.getElementById('noticeOk').onclick=()=>{notice.close();if(clipboardFallback){clipboardFallback.focus();clipboardFallback.select();clipboardFallback=null;}};
+const $=id=>document.getElementById(id),notice=$('notice'),postId=$('selectedPostId').value.trim();let post=null,clipboardFallback=null,imageOK=false,busy=false;
+$('noticeOk').onclick=()=>{notice.close();if(clipboardFallback){clipboardFallback.focus();clipboardFallback.select();clipboardFallback=null;}};
 notice.addEventListener('cancel',e=>e.preventDefault());
-document.getElementById('noticeCopy').onclick=async()=>{const a=document.getElementById('noticeText');a.focus();a.select();try{await navigator.clipboard.writeText(a.value);document.getElementById('noticeCopy').textContent='Copied';}catch(e){document.getElementById('noticeCopy').textContent='Press Ctrl+C';}};
-function showNotice(text,error){document.getElementById('noticeTitle').textContent=error?'Error / warning':'Notice';document.getElementById('noticeText').value=String(text);document.getElementById('noticeCopy').textContent='Copy message';if(!notice.open)notice.showModal();}
-const postId=document.getElementById("selectedPostId").value.trim();
-let post=null;
-function status(text,error,quiet){const el=document.getElementById('status');el.textContent=text;el.className=error?'warn':'muted';if(!quiet)showNotice(text,error)}
+$('noticeCopy').onclick=async()=>{const a=$('noticeText');a.focus();a.select();try{await navigator.clipboard.writeText(a.value);$('noticeCopy').textContent='Copied';}catch(e){$('noticeCopy').textContent='Press Ctrl+C';}};
+function status(text,error,quiet){$('status').textContent=text;$('status').className=error?'warn':'muted';if(!quiet){$('noticeTitle').textContent=error?'Error / warning':'Notice';$('noticeText').value=String(text);$('noticeCopy').textContent='Copy message';if(!notice.open)notice.showModal();}}
+function updateMark(){$('mark').disabled=busy||!post||!post.canRecord||!imageOK||!$('confirmPublished').checked;}
+function copyField(id,label){const el=$(id);Promise.resolve().then(()=>navigator.clipboard.writeText(el.value)).then(()=>status(label+' copied.',false,true)).catch(()=>{clipboardFallback=el;status('Press OK, then Ctrl+C to copy '+label+'.');});}
 google.script.run.withSuccessHandler(p=>{
- post=p;document.getElementById('heading').textContent=p.platform+' — '+p.id;
- document.getElementById('copytext').value=p.text;
- if(p.board)document.getElementById('board').textContent='Pinterest board: '+p.board;
- if(p.title){document.getElementById('pintitle').style.display='block';document.getElementById('pintext').value=p.title;}
- document.getElementById('login').href=p.login;
- document.getElementById('article').href=p.article;
- if(p.image){document.getElementById('save').href=p.image;
-   const img=document.createElement('img');img.src=p.image;img.alt='Prepared photograph';img.onerror=()=>status('Prepared JPG could not be loaded. Do not publish until image is checked.',true);
-   document.getElementById('image').appendChild(img);
- }else {document.getElementById('save').style.display='none'}
- document.getElementById('mark').disabled=!p.image||p.status==='PUBLISHED';
- status(p.image?'Ready for manual posting.':'Image pending — do not post yet.',!p.image,!!p.image);
+ post=p;$('heading').textContent=p.platform+' — '+p.id;
+ const isPin=p.platform==='PINTEREST';let text=p.text||'';
+ if(isPin&&p.article&&text.trim().endsWith(p.article))text=text.trim().slice(0,-p.article.length).trim().replace(/See the full Abbey Floor Care article and project photographs:\s*$/i,'').trim();
+ $('copytext').value=text;$('copyLabel').textContent=isPin?'Pinterest description':'Post wording and article link';$('copy').textContent=isPin?'Copy description only':'Copy post wording and article link';
+ $('articleText').value=p.article||'';$('article').href=p.article;$('login').href=p.login;
+ if(p.board){$('board').hidden=false;$('boardText').value=p.board;}
+ if(isPin){$('pintitle').hidden=false;$('pintext').value=p.title||'';}
+ $('filename').textContent=p.filename||'';$('content').hidden=false;
+ if(p.image){$('save').href=p.image;const img=document.createElement('img');img.alt='Prepared photograph';
+ img.onload=()=>{imageOK=true;$('download').disabled=!p.canRecord;updateMark();status(p.canRecord?'Ready for manual posting.':'Post is not eligible for publication recording.',!p.canRecord,true);};
+ img.onerror=()=>{imageOK=false;$('download').disabled=true;updateMark();status('Prepared JPG could not be loaded. Do not publish until image is checked.',true);};
+ $('image').appendChild(img);img.src=p.image;
+ }else{$('save').hidden=true;status('Image pending — do not post yet.',true);}
+ updateMark();
 }).withFailureHandler(e=>status(e.message||String(e),true)).scm_manualGetPost(postId);
-function copyPinTitle(){navigator.clipboard.writeText(document.getElementById('pintext').value).then(()=>status('Pin title copied.')).catch(()=>{clipboardFallback=document.getElementById('pintext');status('Press OK, then Ctrl+C to copy the selected pin title.');});}
-function copyPost(){
- const text=document.getElementById('copytext').value;
- navigator.clipboard.writeText(text).then(()=>status('Post wording copied.')).catch(()=>{
-  const area=document.getElementById('copytext');clipboardFallback=area;status('Press OK, then Ctrl+C to copy the selected post wording.');
- });
+function downloadJpg(){
+ if(!post||!imageOK)return;$('download').disabled=true;status('Preparing named JPG download…',false,true);
+ google.script.run.withSuccessHandler(r=>{
+ try{const raw=atob(r.base64),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+ const url=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}));const a=document.createElement('a');a.href=url;a.download=r.filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+ status('Download requested: '+r.filename+'. Check your Downloads folder.',false,true);
+ }catch(e){status('Named download failed. Use Open JPG in browser and save as '+post.filename+'.',true);}
+ $('download').disabled=false;
+ }).withFailureHandler(e=>{$('download').disabled=false;status((e.message||String(e))+' Use Open JPG in browser as a fallback.',true);}).scm_manualDownloadJpg(postId);
 }
 function markPublished(){
- if(!post||!post.image)return;
- if(!confirm('Have you ALREADY published this post on '+post.platform+'?'))return;
- document.getElementById('mark').disabled=true;
- google.script.run.withSuccessHandler(result=>status('Recorded as '+result.status+'.')).withFailureHandler(e=>{
-   document.getElementById('mark').disabled=false;status(e.message||String(e),true);
- }).scm_manualMarkPublished(postId,document.getElementById('url').value.trim());
+ if(!post||!post.canRecord||!imageOK||!$('confirmPublished').checked||busy)return;
+ busy=true;updateMark();
+ google.script.run.withSuccessHandler(r=>{post.canRecord=false;busy=false;updateMark();$('confirmPublished').disabled=true;$('download').disabled=true;status('Recorded as '+r.status+'. Refresh or select the next post.');}).withFailureHandler(e=>{busy=false;updateMark();status(e.message||String(e),true);}).scm_manualMarkPublished(postId,$('url').value.trim());
 }
 </script></body></html>

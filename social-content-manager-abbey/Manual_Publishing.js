@@ -167,6 +167,7 @@ function scm_manualGetPost(postId) {
   const row=matches[0];
   const p=row.item;
   return {id:postId,platform:String(p.Platform),text:String(p['Draft Text']||''),
+    filename:scm_manualFilename_(p),canRecord:scm_manualCanRecord_(p),
     image:String(p['Prepared JPG URL']||''),article:String(p['Article URL']||''),
     status:String(p['Publication Status']),login:SCM_MANUAL.destinations[String(p.Platform)]||'',
     board:String(p.Platform)==='PINTEREST'?scm_pinterestBoardFor_(scm_pinterestArticle_(p),scm_pinterestImage_(p)):'',
@@ -209,10 +210,13 @@ function scm_manualMarkPublished(postId,postUrl) {
     const matches=queue.rows.filter(r=>String(r.item['Social Post ID'])===String(postId));
     if(matches.length!==1)throw new Error('Post ID not uniquely found.');
     const row=matches[0],p=row.item;
-    if(String(p['Publication Status'])==='PUBLISHED')return {status:'ALREADY PUBLISHED'};
+    if(String(p['Publication Status'])==='PUBLISHED'){scm_manualRefreshViews_();return {status:'ALREADY PUBLISHED'};}
     if(!['GBP','FACEBOOK','X','PINTEREST'].includes(String(p.Platform)))throw new Error('Invalid platform');
     if(!/^https:\/\/www\.abbeyfloorcare\.co\.uk\//.test(String(p['Article URL']||'')))throw new Error('Invalid article link');
-    if(!String(p['Prepared JPG URL']||''))throw new Error('Image not ready');
+    if(!scm_manualCanRecord_(p))throw new Error('Post is not eligible for manual publication recording. Check approval, status and image.');
+    const url=String(postUrl||'').trim();
+    if(url&&!scm_manualValidPublishedUrl_(p.Platform,url))throw new Error('Paste a valid published '+p.Platform+' post URL, not the article URL.');
+    if(url&&queue.rows.some(r=>r!==row&&String(r.item['Publication Status'])==='PUBLISHED'&&String(r.item['Platform Post ID']||'')===url))throw new Error('This published URL is already recorded for another post.');
     const at=scm_now_();
     scm_setField_(queue,row,'Publication Status','PUBLISHED');
     scm_setField_(queue,row,'Published UTC',at);
@@ -226,4 +230,31 @@ function scm_manualMarkPublished(postId,postUrl) {
     scm_manualRefreshViews_();
     return {status:'PUBLISHED',postId};
   } finally {lock.releaseLock();}
+}
+
+function scm_manualFilename_(p){
+  const original=String(p['Original Image URL']||'').split(/[?#]/)[0].split('/').pop()||'floor-care';
+  let name=original;try{name=decodeURIComponent(original);}catch(e){}
+  name=name.replace(/\.[^.]+$/,'').toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,110)||'floor-care';
+  return name+'-'+String(p.Platform||'social').toLowerCase()+'.jpg';
+}
+function scm_manualCanRecord_(p){
+ return ['DRAFT','APPROVED'].includes(String(p.Approval))&&
+ ['NOT SCHEDULED','SCHEDULED'].includes(String(p['Publication Status']))&&
+ /^https:\/\/www\.abbeyfloorcare\.co\.uk\/wp-content\/uploads\/abbey-social-temp\/social-[a-f0-9]{64}\.jpg$/i.test(String(p['Prepared JPG URL']||''));
+}
+function scm_manualValidPublishedUrl_(platform,url){
+ const hosts={PINTEREST:'(?:[a-z]{2}\\.)?pinterest\\.(?:com|co\\.uk)|pin\\.it',FACEBOOK:'(?:www\\.|m\\.|web\\.)?facebook\\.com|fb\\.watch',X:'(?:www\\.)?(?:x|twitter)\\.com',GBP:'(?:www\\.)?google\\.(?:com|co\\.uk)|maps\\.app\\.goo\\.gl|g\\.page|share\\.google|posts\\.gle'};
+ return url.length<=400&&!!hosts[platform]&&new RegExp('^https://(?:'+hosts[platform]+')/[^\\s]+$','i').test(url);
+}
+/** Fetch only the selected prepared JPG on Abbey's own server; return bytes to sidebar for named local download. */
+function scm_manualDownloadJpg(postId){
+ const p=scm_manualGetPost(postId);
+ if(!p.canRecord)throw new Error('Prepared image is unavailable for this post.');
+ if(!/^https:\/\/www\.abbeyfloorcare\.co\.uk\/wp-content\/uploads\/abbey-social-temp\/social-[a-f0-9]{64}\.jpg$/i.test(p.image))throw new Error('Unexpected prepared JPG URL.');
+ const response=UrlFetchApp.fetch(p.image,{followRedirects:false,muteHttpExceptions:true});
+ if(response.getResponseCode()!==200)throw new Error('Prepared JPG download returned HTTP '+response.getResponseCode()+'.');
+ const blob=response.getBlob(),bytes=blob.getBytes();
+ if(bytes.length<4||bytes.length>6000000||(bytes[0]&255)!==255||(bytes[1]&255)!==216||(bytes[2]&255)!==255)throw new Error('Invalid or oversized JPEG response.');
+ return {filename:p.filename,base64:Utilities.base64Encode(bytes)};
 }
