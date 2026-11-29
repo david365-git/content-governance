@@ -20,6 +20,7 @@ function onOpen(e) {
     .addItem('🤖 Content Engine (ChatGPT) Stage 1 — ', 'openBuildContentEnginePromptFromActiveRowChatGPTSidebar')
     .addItem('🩷 Content Engine — Master Automation', 'openMasterContentAutomationSidebar')
     .addItem('New Article AC', 'da_openNewArticleSidebar')
+    .addItem('Send to Social Content Manager', 'ce_sendActiveArticleToSocialManagerMenu')
     .addItem('🛒 Generate Azon Product HTML', 'generateAzonProductHTML')
     .addItem('🛒 Generate AZON CSS Product HTML (B40)', 'generateAzonCssProductHtml')
     .addSeparator()
