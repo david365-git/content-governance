@@ -50,6 +50,7 @@ function scm_createFacebookAndXDrafts() {
   const articles=new Map(scm_rows_(SCM.articles).rows.map(r=>[String(r.item['Article Post ID']),r.item]));
   const images=new Map(scm_rows_(SCM.images).rows.map(r=>[String(r.item['Opportunity ID']),r.item]));
   scm_socialColumns_(queue.sheet,queue.keys,['Machine Draft Fingerprint']);
+  const usedIds=new Set(queue.rows.map(r=>String(r.item['Social Post ID'])));
   let created=0;
   for(const row of queue.rows) {
     const p=row.item;
@@ -57,8 +58,11 @@ function scm_createFacebookAndXDrafts() {
     for(const platform of ['FACEBOOK','X','PINTEREST']) {
       const key=platform+'|'+String(p['Opportunity ID']);
       if(existing.has(key))continue;
+      const socialId=scm_socialPostId_(platform,p['Article Post ID'],images.get(String(p['Opportunity ID'])));
+      if(usedIds.has(socialId))throw new Error('Social Post ID already exists: '+socialId);
+      usedIds.add(socialId);
       const newPost=Object.assign({},p,{
-        'Social Post ID':scm_id_(platform==='FACEBOOK'?'FB':platform==='PINTEREST'?'PIN':'X'),
+        'Social Post ID':socialId,
         'Platform':platform,'Draft Text':'','Prepared JPG URL':'',
         'Approval':'DRAFT','Scheduled Date':'','Scheduled Time (UK)':'10:00',
         'Publication Status':'NOT SCHEDULED','Platform Post ID':'',

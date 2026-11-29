@@ -11,6 +11,7 @@ const SCM = Object.freeze({
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Social Content Manager')
     .addItem('Check setup', 'scm_checkSetupMenu')
+    .addItem('Migrate social post IDs', 'scm_migrateSocialIdsMenu')
     .addItem('Find article images', 'scm_scanAllArticlesMenu')
     .addItem('Create GBP drafts', 'scm_generateGBPMenu')
     .addItem('Prepare selected JPG images', 'scm_prepareSelectedImagesMenu')
@@ -45,6 +46,19 @@ function scm_append_(name, data) {
 }
 function scm_now_() { return new Date().toISOString(); }
 function scm_id_(prefix) { return prefix+'-'+Utilities.getUuid().slice(0,12); }
+function scm_socialPostId_(platform, articleId, image) {
+  const codes={GBP:'GBP',FACEBOOK:'FB',X:'X',PINTEREST:'PIN'};
+  const code=codes[String(platform)], id=String(articleId).trim();
+  const n=Number(image && image['Image Number']);
+  if(!code || !/^\d+$/.test(id) || !Number.isSafeInteger(n) || n<1 ||
+     String(image['Article Post ID'])!==id) throw new Error('Invalid article/image identity: '+id+' / '+platform);
+  return code+'-'+id+'-'+String(n).padStart(2,'0');
+}
+function scm_assertNewSocialId_(id, queue) {
+  if(queue.some(r=>String(r.item['Social Post ID'])===id))
+    throw new Error('Social Post ID already exists: '+id+'; check image numbering.');
+}
+
 function scm_checkSetup() {
   [SCM.articles,SCM.images,SCM.queue,SCM.log,SCM.settings].forEach(scm_sheet_);
   const setting=scm_rows_(SCM.settings).rows;
@@ -96,6 +110,11 @@ function scm_scanAllArticles() {
   const articles=scm_rows_(SCM.articles).rows;
   const images=scm_rows_(SCM.images).rows;
   const existing=new Set(images.map(r=>String(r.item['Image Fingerprint'])));
+  const lastNumber=new Map();
+  images.forEach(r=>{
+    const id=String(r.item['Article Post ID']),n=Number(r.item['Image Number']);
+    if(Number.isSafeInteger(n)&&n>0)lastNumber.set(id,Math.max(lastNumber.get(id)||0,n));
+  });
   let created=0;
   articles.forEach(row=>{
     const a=row.item, id=String(a['Article Post ID']||'').trim();
@@ -107,7 +126,7 @@ function scm_scanAllArticles() {
       seenWithinArticle.add(key);existing.add(key);
       scm_append_(SCM.images,{
         'Opportunity ID':scm_id_('IMG'),'Article Post ID':id,
-        'Image Number':index+1,'Original WebP URL':image.url,
+        'Image Number':(lastNumber.set(id,(lastNumber.get(id)||0)+1),lastNumber.get(id)),'Original WebP URL':image.url,
         'Original Alt / Caption':image.alt,
         'Evidence / Context':'Check article and photograph before drafting',
         'Distinct Post Angle':'','Educational Value':'',
@@ -136,8 +155,10 @@ function scm_generateGBP(){
     const angle=String(im['Distinct Post Angle']||'').trim();
     if(!angle)return; // Require an image-specific, documented angle.
     const draft=scm_draftFromEvidence_(a,im);
+    const socialId=scm_socialPostId_('GBP',im['Article Post ID'],im);
+    scm_assertNewSocialId_(socialId,queue);
     scm_append_(SCM.queue,{
-      'Social Post ID':scm_id_('GBP'), 'Article Post ID':im['Article Post ID'],
+      'Social Post ID':socialId, 'Article Post ID':im['Article Post ID'],
       'Opportunity ID':im['Opportunity ID'],'Platform':'GBP',
       'Draft Text':draft,
       'Original Image URL':im['Original WebP URL'],
@@ -146,6 +167,7 @@ function scm_generateGBP(){
       'Publication Status':'NOT SCHEDULED','Revision':1,
       'Notes':'Evidence-based draft from nearby article text; requires editorial review and approval before publishing'
     });
+    queue.push({item:{'Social Post ID':socialId}});
     made++;queued.add(String(im['Opportunity ID']));
   });
   scm_notice_(made+' GBP drafts created for review.');
