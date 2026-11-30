@@ -29,7 +29,7 @@ function scm_aiSafeText_(text,url) {
 function scm_generateReviewedAIPreviews() {
   scm_checkSetup();
   const articles=scm_rows_(SCM.articles).rows;
-  const queue=scm_rows_(SCM.queue).rows.filter(r=>r.item.Platform==='GBP'&&r.item.Approval==='DRAFT');
+  const queue=scm_rows_(SCM.queue).rows.filter(r=>r.item.Platform==='GBP'&&r.item.Approval==='DRAFT'&&['NOT SCHEDULED','SCHEDULED'].includes(String(r.item['Publication Status'])));
   const images=scm_rows_(SCM.images).rows;
   const aMap=new Map(articles.map(r=>[String(r.item['Article Post ID']),r.item]));
   const iMap=new Map(images.map(r=>[String(r.item['Opportunity ID']),r.item]));
@@ -39,7 +39,7 @@ function scm_generateReviewedAIPreviews() {
   queue.forEach(r=>{
     if(!scm_aiEligible_(String(r.item['Social Post ID'])))return;
     const existingPreview=existing.get(String(r.item['Social Post ID']));
-    if(existingPreview && ['AI REVIEW PASSED','APPLIED'].includes(String(existingPreview.item.Status)))return;
+    if(existingPreview && (['KEEP','REPLACE'].includes(String(existingPreview.item.Decision))||['AI REVIEW PASSED','APPLIED'].includes(String(existingPreview.item.Status))))return;
     const k=String(r.item['Article Post ID']);
     if(!groups.has(k))groups.set(k,[]);
     groups.get(k).push(r);

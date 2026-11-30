@@ -42,6 +42,8 @@ function scm_autoGBPAdvance() {
   } finally {lock.releaseLock();}
 }
 function scm_autoPromoteAIPassed_() {
+  const articles=new Map(scm_rows_(SCM.articles).rows.map(r=>[String(r.item['Article Post ID']),r.item]));
+  const images=new Map(scm_rows_(SCM.images).rows.map(r=>[String(r.item['Opportunity ID']),r.item]));
   const review=scm_reviewRows_(),queue=scm_rows_(SCM.queue);
   const queueById=new Map(queue.rows.map(r=>[String(r.item['Social Post ID']),r]));
   let advanced=0,held=0;
@@ -54,10 +56,12 @@ function scm_autoPromoteAIPassed_() {
   for(const row of review.rows) {
     if(String(row.item.Status)!=='AI REVIEW PASSED')continue;
     const q=queueById.get(String(row.item['Social Post ID']));
-    if(!q||String(q.item.Approval)!=='DRAFT')continue;
+    if(!q||q.item.Platform!=='GBP'||String(q.item.Approval)!=='DRAFT'||!['NOT SCHEDULED','SCHEDULED'].includes(String(q.item['Publication Status']))||row.item.Decision==='KEEP')continue;
     const notes=String(q.item.Notes||'');
     // Preserve any draft previously edited by an operator.
-    if(!/Requires human review|Evidence-based draft from nearby|Automatically selected/i.test(notes)){
+    const article=articles.get(String(q.item['Article Post ID'])),image=images.get(String(q.item['Opportunity ID']));
+    const untouched=Number(q.item.Revision)===1&&article&&image&&String(q.item['Draft Text'])===scm_draftFromEvidence_(article,image);
+    if(!untouched&&row.item.Decision!=='REPLACE'){
       scm_autoLog_('PRESERVED','DRAFT','Existing edited text not replaced: '+row.item['Social Post ID']);
       held++;continue;
     }
@@ -75,7 +79,7 @@ function scm_autoPromoteAIPassed_() {
     put(q,'Notes','AI writer + independent AI review passed. Automatic editorial promotion; not yet published.');
     // A separate control permits only quality-passed drafts to be auto-approved.
     const approvalSetting=PropertiesService.getScriptProperties().getProperty('SCM_AUTO_AI_APPROVE');
-    if(approvalSetting==='YES')put(q,'Approval','APPROVED');
+    // Keep approval separate from quality promotion; never auto-approve here.
     scm_reviewPut_(review,row,{
       'Status':'APPLIED',
       'Notes':'Automatically promoted after two-stage quality check; original copy retained in Current Draft.'

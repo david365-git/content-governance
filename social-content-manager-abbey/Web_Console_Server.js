@@ -23,7 +23,7 @@ function scm_webSnapshot() {
     const imageReady=/^https:\/\/www\.abbeyfloorcare\.co\.uk\/wp-content\/uploads\/abbey-social-temp\/social-[a-f0-9]{64}\.jpg$/i.test(String(p['Prepared JPG URL']||''));
     const quality=String(review?.Status||'NOT REVIEWED');
     const qualityCurrent=quality==='APPLIED' && String(review['Suggested Draft']||'').trim()===String(p['Draft Text']||'').trim() && (String(p.Platform)!=='PINTEREST'||String(review['Suggested Pin Title']||'').trim()===String(p['Pinterest Pin Title']||'').trim());
-    return {imageState:imageReady?'READY':String(job?.['Processing Status']||'')==='FAILED'?'FAILED':'PENDING',qualityCurrent,lastError:String(p['Last Error']||job?.['Last Error']||'').slice(0,250),id,articleId:String(p['Article Post ID']),title:titles.get(String(p['Article Post ID']))||'',platform:String(p.Platform),date:scm_validDate_(p['Scheduled Date']),time:String(p['Scheduled Time (UK)'] instanceof Date?Utilities.formatDate(p['Scheduled Time (UK)'],'Europe/London','HH:mm'):p['Scheduled Time (UK)']||''),status,approval:String(p.Approval),image:String(p['Prepared JPG URL']||''),quality:String(review?.Status||'NOT REVIEWED'),canRecord:scm_manualCanRecord_(p),published:String(p['Published UTC']||''),url:String(p['Platform Post ID']||'')};
+    return {imageState:imageReady?'READY':String(job?.['Processing Status']||'')==='FAILED'?'FAILED':'PENDING',qualityCurrent,reviewReason:String(review?.Notes||'').slice(0,400),lastError:String(p['Last Error']||job?.['Last Error']||'').slice(0,250),id,articleId:String(p['Article Post ID']),title:titles.get(String(p['Article Post ID']))||'',platform:String(p.Platform),date:scm_validDate_(p['Scheduled Date']),time:String(p['Scheduled Time (UK)'] instanceof Date?Utilities.formatDate(p['Scheduled Time (UK)'],'Europe/London','HH:mm'):p['Scheduled Time (UK)']||''),status,approval:String(p.Approval),image:String(p['Prepared JPG URL']||''),quality:String(review?.Status||'NOT REVIEWED'),canRecord:scm_manualCanRecord_(p),published:String(p['Published UTC']||''),url:String(p['Platform Post ID']||'')};
   });
   return {articles:articles.filter(a=>a['Article Post ID']).map(a=>{
     const id=String(a['Article Post ID']), own=posts.filter(p=>p.articleId===id);
@@ -47,4 +47,20 @@ function scm_webAction(action) {
   const actions={discover:scm_scanAllArticles,plan:scm_batchPlanGBP,build:scm_buildManualPublishing,review:scm_socialImprove,gbp:scm_autoGBPAdvance};
   if(!Object.prototype.hasOwnProperty.call(actions,action))throw Error('Unknown action');
   return scm_formatNoticeResult_(actions[action]());
+}
+
+/** Individual bounded stages. Browser chains stages; no publishing or trigger changes. */
+function scm_webPreparationStage(stage) {
+  scm_webGuard_();
+  const allowed=['discover','plan','gbpApply','gbpReview','build','socialReview','images','refresh'];
+  if(!allowed.includes(stage))throw Error('Invalid preparation stage');
+  if(stage==='build'){const r=scm_buildManualPublishing();if(r.status==='BUSY')throw Error('Another processing operation is running. Retry later.');return scm_formatNoticeResult_(r);}
+  if(stage==='socialReview')return scm_formatNoticeResult_(scm_socialImprove());
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(1000))throw Error('Another processing operation is running. Retry later.');
+  try {
+    const tasks={discover:scm_scanAllArticles,plan:scm_batchPlanGBP,gbpApply:scm_autoPromoteAIPassed_,gbpReview:scm_generateReviewedAIPreviews,images:scm_autoPrepareQueuedImages,refresh:scm_manualRefreshViews_};
+    const result=tasks[stage]();
+    return scm_formatNoticeResult_(result);
+  } finally {lock.releaseLock();}
 }
