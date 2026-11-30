@@ -100,7 +100,7 @@ function scm_socialPreview(){
        'Generated UTC':scm_now_(),'Notes':ok?'Platform-specific AI draft and independent review. Choose REPLACE or KEEP.':String(failures.get(req.id)||'Correction time limit reached').slice(0,350)};
      const old=prior.get(req.id);
      if(old)scm_reviewPut_(review,old,fields);else review.sheet.appendRow(review.header.map(k=>fields[k]===undefined?'':fields[k]));
-     if(ok)passed++;else {held++;scm_notice_(req.id+': '+fields.Notes);}
+     if(ok)passed++;else {held++;scm_aiRecordHold_(req.id,fields.Notes,req.platform);scm_notice_(req.id+': '+fields.Notes);}
    }
    processed++;
  }
@@ -159,7 +159,8 @@ function scm_socialUntouched_(p,article,image){
  return text===legacy||text===scm_manualText_(seed,article,image);
 }
 function scm_socialImprove(){
- const preview=scm_socialPreview();
+ const lock=LockService.getScriptLock();if(!lock.tryLock(1500))throw Error('Queue busy.');
+ let preview;try{preview=scm_socialPreview();}finally{lock.releaseLock();}
  const applied=scm_socialApply(true);
  return {preview,applied,status:'Quality-passed machine drafts updated; publication remains manual.'};
 }

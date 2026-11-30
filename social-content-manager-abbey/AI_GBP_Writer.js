@@ -150,7 +150,7 @@ function scm_aiEligible_(postId) {
   try{const item=JSON.parse(raw);return Number(item.attempts||0)<3 && Date.now()>=Number(item.retryAfter||0);}
   catch(e){return false;}
 }
-function scm_aiRecordHold_(postId,reason) {
+function scm_aiRecordHold_(postId,reason,platform) {
   const props=PropertiesService.getScriptProperties(),key='SCM_AI_HOLD_'+postId;
   let item={attempts:0};
   try{item=JSON.parse(props.getProperty(key)||'{}');}catch(e){}
@@ -161,7 +161,7 @@ function scm_aiRecordHold_(postId,reason) {
   }));
   scm_append_(SCM.log,{
     'Event ID':scm_id_('EVT'),'Social Post ID':postId,
-    'Platform':'GBP','Action':'AI QUALITY HOLD',
+    'Platform':platform||'GBP','Action':'AI QUALITY HOLD',
     'Attempt UTC':scm_now_(),'Result':attempts>=3?'QUARANTINED':'RETRY LATER',
     'Details':String(reason||'Quality hold').slice(0,450),
     'Request Fingerprint':postId+'|AI-HOLD|'+attempts

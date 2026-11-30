@@ -47,11 +47,11 @@ function scm_webDownload(id) {
   return scm_manualDownloadJpg(String(id));
 }
 function scm_webRecord(id,url) {
-  scm_webGuard_();
+  scm_webGuard_();scm_bgAssertIdle_();
   return scm_manualMarkPublished(String(id),String(url||''));
 }
 function scm_webAction(action) {
-  scm_webGuard_();
+  scm_webGuard_();scm_bgAssertIdle_();
   const actions={discover:scm_scanAllArticles,plan:scm_batchPlanGBP,build:scm_buildManualPublishing,review:scm_socialImprove,gbp:scm_autoGBPAdvance};
   if(!Object.prototype.hasOwnProperty.call(actions,action))throw Error('Unknown action');
   return scm_formatNoticeResult_(actions[action]());
@@ -59,23 +59,27 @@ function scm_webAction(action) {
 
 /** Individual bounded stages. Browser chains stages; no publishing or trigger changes. */
 function scm_webPreparationStage(stage) {
-  scm_webGuard_();
+  scm_webGuard_();scm_bgAssertIdle_();
+  return scm_formatNoticeResult_(scm_runPreparationStage_(stage));
+}
+function scm_runPreparationStage_(stage) {
+  scm_checkSetup();
   const allowed=['discover','plan','gbpApply','gbpReview','build','socialReview','images','refresh'];
   if(!allowed.includes(stage))throw Error('Invalid preparation stage');
-  if(stage==='build'){const r=scm_buildManualPublishing();if(r.status==='BUSY')throw Error('Another processing operation is running. Retry later.');return scm_webLogStage_(stage,scm_formatNoticeResult_(r));}
-  if(stage==='socialReview')return scm_webLogStage_(stage,scm_formatNoticeResult_(scm_socialImprove()));
+  if(stage==='build'){const r=scm_buildManualPublishing();if(r.status==='BUSY')throw Error('Another processing operation is running. Retry later.');scm_webLogStage_(stage,scm_formatNoticeResult_(r));return r;}
+  if(stage==='socialReview'){const r=scm_socialImprove();scm_webLogStage_(stage,scm_formatNoticeResult_(r));return r;}
   const lock=LockService.getScriptLock();
   if(!lock.tryLock(1000))throw Error('Another processing operation is running. Retry later.');
   try {
     const tasks={discover:scm_scanAllArticles,plan:scm_batchPlanGBP,gbpApply:scm_autoPromoteAIPassed_,gbpReview:scm_generateReviewedAIPreviews,images:scm_autoPrepareQueuedImages,refresh:scm_manualRefreshViews_};
     const result=tasks[stage]();
-    return scm_webLogStage_(stage,scm_formatNoticeResult_(result));
+    scm_webLogStage_(stage,scm_formatNoticeResult_(result));return result;
   } catch(e){scm_webLogStage_(stage,'ERROR: '+String(e.message||e));throw e;} finally {lock.releaseLock();}
 }
 
 /** Explicit acceptance of a checked GBP proposal, with stale-copy and publication guards. */
 function scm_webApplyGBP(id,expectedCurrent,expectedSuggestion) {
-  scm_webGuard_();
+  scm_webGuard_();scm_bgAssertIdle_();
   const lock=LockService.getScriptLock();if(!lock.tryLock(1000))throw Error('Queue busy.');
   try{
     const queue=scm_rows_(SCM.queue),review=scm_reviewRows_();
@@ -93,7 +97,7 @@ function scm_webApplyGBP(id,expectedCurrent,expectedSuggestion) {
 }
 /** Re-review a stored held proposal without generating fresh wording; explicit operator action. */
 function scm_webRecheckGBP(id,expectedSuggestion){
-  scm_webGuard_();
+  scm_webGuard_();scm_bgAssertIdle_();
   const lock=LockService.getScriptLock();if(!lock.tryLock(1000))throw Error('Queue busy.');
   try{
     const queue=scm_rows_(SCM.queue),review=scm_reviewRows_(),qs=queue.rows.filter(r=>String(r.item['Social Post ID'])===String(id)),rs=review.rows.filter(r=>String(r.item['Social Post ID'])===String(id));
