@@ -34,9 +34,9 @@ function updateMark(){$('mark').disabled=busy||!post||!post.canRecord||!imageOK|
 function copyField(id,label){const el=$(id);Promise.resolve().then(()=>navigator.clipboard.writeText(el.value)).then(()=>status(label+' copied.',false,true)).catch(()=>{clipboardFallback=el;status('Press OK, then Ctrl+C to copy '+label+'.');});}
 google.script.run.withSuccessHandler(p=>{
  post=p;$('heading').textContent=p.platform+' — '+p.id;
- const isPin=p.platform==='PINTEREST';let text=p.text||'';
+ const isPin=p.platform==='PINTEREST',isIG=p.platform==='INSTAGRAM';let text=p.text||'';
  if(isPin&&p.article&&text.trim().endsWith(p.article))text=text.trim().slice(0,-p.article.length).trim().replace(/See the full Abbey Floor Care article and project photographs:\s*$/i,'').trim();
- $('copytext').value=text;$('copyLabel').textContent=isPin?'Pinterest description':'Post wording and article link';$('copy').textContent=isPin?'Copy description only':'Copy post wording and article link';
+ $('copytext').value=text;$('copyLabel').textContent=isPin?'Pinterest description':isIG?'Instagram caption':'Post wording and article link';$('copy').textContent=isPin?'Copy description only':isIG?'Copy Instagram caption':'Copy post wording and article link';
  $('articleText').value=p.article||'';$('article').href=p.article;$('login').href=p.login;
  if(p.board){$('board').hidden=false;$('boardText').value=p.board;}
  if(isPin){$('pintitle').hidden=false;$('pintext').value=p.title||'';}

@@ -47,7 +47,7 @@ function scm_append_(name, data) {
 function scm_now_() { return new Date().toISOString(); }
 function scm_id_(prefix) { return prefix+'-'+Utilities.getUuid().slice(0,12); }
 function scm_socialPostId_(platform, articleId, image) {
-  const codes={GBP:'GBP',FACEBOOK:'FB',X:'X',PINTEREST:'PIN'};
+  const codes={GBP:'GBP',FACEBOOK:'FB',X:'X',PINTEREST:'PIN',INSTAGRAM:'IG'};
   const code=codes[String(platform)], id=String(articleId).trim();
   const n=Number(image && image['Image Number']);
   if(!code || !/^\d+$/.test(id) || !Number.isSafeInteger(n) || n<1 ||

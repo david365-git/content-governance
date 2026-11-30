@@ -1,8 +1,8 @@
 /** Manual social publishing: GBP, Facebook, X, Pinterest. Never sends a post to a platform. */
 const SCM_MANUAL = Object.freeze({
   ready:'Ready to Publish', published:'Published Posts',
-  destinations:{GBP:'https://business.google.com/',FACEBOOK:'https://www.facebook.com/',X:'https://x.com/home',PINTEREST:'https://www.pinterest.com/pin-creation-tool/'},
-  days:{GBP:[1,4],FACEBOOK:[2,5],X:[1,3,6],PINTEREST:[3,6]},
+  destinations:{GBP:'https://business.google.com/',FACEBOOK:'https://www.facebook.com/',X:'https://x.com/home',PINTEREST:'https://www.pinterest.com/pin-creation-tool/',INSTAGRAM:'https://www.instagram.com/'},
+  days:{GBP:[1,4],FACEBOOK:[2,5],X:[1,3,6],PINTEREST:[3,6],INSTAGRAM:[2,6]},
   headers:['Scheduled Date','Platform','Article','Image','Social Post ID','Post Wording','Prepared JPG URL','Article URL','Login URL','Status','Article Post ID','Opportunity ID','Published UTC','Published Post URL','Pinterest Board','Pinterest Pin Title']
 });
 function scm_manualTab_(name) {
@@ -39,6 +39,7 @@ function scm_manualText_(p,article,image) {
     const base=[caption||title,fact].find(t=>t&&t.length<=240)||title;
     return (base.length<=240?base:'Read the full floor care project')+'\n'+source;
   }
+  if(String(p.Platform)==='INSTAGRAM')return [caption||title,fact,'Discover more stone floor care projects through the website link in our profile.'].filter(Boolean).join('\n\n');
   if(String(p.Platform)==='PINTEREST')return scm_pinterestCaption_(p,article,image);
   if(String(p.Platform)==='FACEBOOK')return [caption||title,fact,'See the full Abbey Floor Care project:',source].filter(Boolean).join('\n\n');
   return raw;
@@ -55,7 +56,7 @@ function scm_createFacebookAndXDrafts() {
   for(const row of queue.rows) {
     const p=row.item;
     if(String(p.Platform)!=='GBP')continue;
-    for(const platform of ['FACEBOOK','X','PINTEREST']) {
+    for(const platform of ['FACEBOOK','X','PINTEREST','INSTAGRAM']) {
       const key=platform+'|'+String(p['Opportunity ID']);
       if(existing.has(key))continue;
       const socialId=scm_socialPostId_(platform,p['Article Post ID'],images.get(String(p['Opportunity ID'])));
@@ -93,7 +94,7 @@ function scm_manualReschedule_() {
   const queue=scm_rows_(SCM.queue);
   const imgs=new Map(scm_rows_(SCM.images).rows.map(r=>[String(r.item['Opportunity ID']),r.item]));
   let scheduled=0;
-  for(const platform of ['GBP','FACEBOOK','X','PINTEREST']) {
+  for(const platform of ['GBP','FACEBOOK','X','PINTEREST','INSTAGRAM']) {
     const available=queue.rows.filter(r=>String(r.item.Platform)===platform &&
       !['PUBLISHED','PUBLISHING','PAUSED','REJECTED'].includes(String(r.item['Publication Status'])) &&
       !['PAUSED','REJECTED'].includes(String(r.item.Approval)));
@@ -142,7 +143,7 @@ function scm_manualRefreshViews_() {
   };
   const ready=queue.filter(r=>!['PUBLISHED','PAUSED','REJECTED'].includes(String(r.item['Publication Status'])) &&
     !['REJECTED','PAUSED'].includes(String(r.item.Approval)) &&
-    ['GBP','FACEBOOK','X','PINTEREST'].includes(String(r.item.Platform)))
+    ['GBP','FACEBOOK','X','PINTEREST','INSTAGRAM'].includes(String(r.item.Platform)))
     .sort((a,b)=>scm_validDate_(a.item['Scheduled Date']).localeCompare(scm_validDate_(b.item['Scheduled Date']))).map(make);
   const published=queue.filter(r=>String(r.item['Publication Status'])==='PUBLISHED')
     .sort((a,b)=>String(b.item['Published UTC']||'').localeCompare(String(a.item['Published UTC']||''))).map(make);
@@ -159,7 +160,7 @@ function scm_manualEnablePlatforms_() {
   const col=table.keys.indexOf('Enabled')+1;
   if(col<1)throw new Error('Image Settings: Enabled column missing');
   for(const row of table.rows) {
-    if(['FACEBOOK','X','PINTEREST'].includes(String(row.item.Platform).toUpperCase()) &&
+    if(['FACEBOOK','X','PINTEREST','INSTAGRAM'].includes(String(row.item.Platform).toUpperCase()) &&
        String(row.item.Enabled).toUpperCase()!=='YES')
       table.sheet.getRange(row.number,col).setValue('YES');
   }
@@ -215,7 +216,7 @@ function scm_manualMarkPublished(postId,postUrl) {
     if(matches.length!==1)throw new Error('Post ID not uniquely found.');
     const row=matches[0],p=row.item;
     if(String(p['Publication Status'])==='PUBLISHED'){scm_manualRefreshViews_();return {status:'ALREADY PUBLISHED'};}
-    if(!['GBP','FACEBOOK','X','PINTEREST'].includes(String(p.Platform)))throw new Error('Invalid platform');
+    if(!['GBP','FACEBOOK','X','PINTEREST','INSTAGRAM'].includes(String(p.Platform)))throw new Error('Invalid platform');
     if(!/^https:\/\/www\.abbeyfloorcare\.co\.uk\//.test(String(p['Article URL']||'')))throw new Error('Invalid article link');
     if(!scm_manualCanRecord_(p))throw new Error('Post is not eligible for manual publication recording. Check approval, status and image.');
     const url=String(postUrl||'').trim();
@@ -240,7 +241,8 @@ function scm_manualFilename_(p){
   const original=String(p['Original Image URL']||'').split(/[?#]/)[0].split('/').pop()||'floor-care';
   let name=original;try{name=decodeURIComponent(original);}catch(e){}
   name=name.replace(/\.[^.]+$/,'').toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,110)||'floor-care';
-  return name+'-'+String(p.Platform||'social').toLowerCase()+'.jpg';
+  const id=String(p['Article Post ID']||'').trim();
+  return (/^\d+$/.test(id)?id+'-':'')+name+'-'+String(p.Platform||'social').toLowerCase()+'.jpg';
 }
 function scm_manualCanRecord_(p){
  return ['DRAFT','APPROVED'].includes(String(p.Approval))&&
@@ -248,7 +250,7 @@ function scm_manualCanRecord_(p){
  /^https:\/\/www\.abbeyfloorcare\.co\.uk\/wp-content\/uploads\/abbey-social-temp\/social-[a-f0-9]{64}\.jpg$/i.test(String(p['Prepared JPG URL']||''));
 }
 function scm_manualValidPublishedUrl_(platform,url){
- const hosts={PINTEREST:'(?:[a-z]{2}\\.)?pinterest\\.(?:com|co\\.uk)|pin\\.it',FACEBOOK:'(?:www\\.|m\\.|web\\.)?facebook\\.com|fb\\.watch',X:'(?:www\\.)?(?:x|twitter)\\.com',GBP:'(?:www\\.)?google\\.(?:com|co\\.uk)|maps\\.app\\.goo\\.gl|g\\.page|share\\.google|posts\\.gle'};
+ const hosts={INSTAGRAM:'(?:www\\.)?instagram\\.com',PINTEREST:'(?:[a-z]{2}\\.)?pinterest\\.(?:com|co\\.uk)|pin\\.it',FACEBOOK:'(?:www\\.|m\\.|web\\.)?facebook\\.com|fb\\.watch',X:'(?:www\\.)?(?:x|twitter)\\.com',GBP:'(?:www\\.)?google\\.(?:com|co\\.uk)|maps\\.app\\.goo\\.gl|g\\.page|share\\.google|posts\\.gle'};
  return url.length<=400&&!!hosts[platform]&&new RegExp('^https://(?:'+hosts[platform]+')/[^\\s]+$','i').test(url);
 }
 /** Fetch only the selected prepared JPG on Abbey's own server; return bytes to sidebar for named local download. */
