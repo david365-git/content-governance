@@ -15,10 +15,15 @@ function scm_webSnapshot() {
   const images=scm_rows_(SCM.images).rows.map(r=>r.item);
   const queue=scm_rows_(SCM.queue).rows.map(r=>r.item);
   const reviews=new Map(scm_reviewRows_().rows.map(r=>[String(r.item['Social Post ID']),r.item]));
+  const jobs=new Map(scm_rows_('Image Processing').rows.map(r=>[String(r.item['Opportunity ID'])+'|'+String(r.item.Platform||'GBP'),r.item]));
   const titles=new Map(articles.map(a=>[String(a['Article Post ID']),String(a.Title||'')]));
   const posts=queue.filter(p=>p['Social Post ID']).map(p=>{
     const id=String(p['Social Post ID']), status=String(p['Publication Status']||''), review=reviews.get(id);
-    return {id,articleId:String(p['Article Post ID']),title:titles.get(String(p['Article Post ID']))||'',platform:String(p.Platform),date:scm_validDate_(p['Scheduled Date']),time:String(p['Scheduled Time (UK)'] instanceof Date?Utilities.formatDate(p['Scheduled Time (UK)'],'Europe/London','HH:mm'):p['Scheduled Time (UK)']||''),status,approval:String(p.Approval),image:String(p['Prepared JPG URL']||''),quality:String(review?.Status||'NOT REVIEWED'),canRecord:scm_manualCanRecord_(p),published:String(p['Published UTC']||''),url:String(p['Platform Post ID']||'')};
+    const job=jobs.get(String(p['Opportunity ID'])+'|'+String(p.Platform));
+    const imageReady=/^https:\/\/www\.abbeyfloorcare\.co\.uk\/wp-content\/uploads\/abbey-social-temp\/social-[a-f0-9]{64}\.jpg$/i.test(String(p['Prepared JPG URL']||''));
+    const quality=String(review?.Status||'NOT REVIEWED');
+    const qualityCurrent=quality==='APPLIED' && String(review['Suggested Draft']||'').trim()===String(p['Draft Text']||'').trim() && (String(p.Platform)!=='PINTEREST'||String(review['Suggested Pin Title']||'').trim()===String(p['Pinterest Pin Title']||'').trim());
+    return {imageState:imageReady?'READY':String(job?.['Processing Status']||'')==='FAILED'?'FAILED':'PENDING',qualityCurrent,lastError:String(p['Last Error']||job?.['Last Error']||'').slice(0,250),id,articleId:String(p['Article Post ID']),title:titles.get(String(p['Article Post ID']))||'',platform:String(p.Platform),date:scm_validDate_(p['Scheduled Date']),time:String(p['Scheduled Time (UK)'] instanceof Date?Utilities.formatDate(p['Scheduled Time (UK)'],'Europe/London','HH:mm'):p['Scheduled Time (UK)']||''),status,approval:String(p.Approval),image:String(p['Prepared JPG URL']||''),quality:String(review?.Status||'NOT REVIEWED'),canRecord:scm_manualCanRecord_(p),published:String(p['Published UTC']||''),url:String(p['Platform Post ID']||'')};
   });
   return {articles:articles.filter(a=>a['Article Post ID']).map(a=>{
     const id=String(a['Article Post ID']), own=posts.filter(p=>p.articleId===id);
