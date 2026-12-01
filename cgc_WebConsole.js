@@ -1,5 +1,5 @@
 /** Governance Console v1.0. Existing sheet UI is unchanged. */
-var CGC_VERSION = '1.0.2';
+var CGC_VERSION = '1.0.3';
 function cgcOpenConsole() {
   return HtmlService.createHtmlOutputFromFile('cgc_WebConsole_UI').setTitle('Abbey Content Governance Console');
 }
@@ -25,3 +25,5 @@ function cgcGetQueue() {
   var queue = q.getLastRow()>1?q.getRange(2,1,q.getLastRow()-1,15).getDisplayValues():[];
   return {version:CGC_VERSION, rows:queue.filter(function(r){return r[0].trim();}).map(function(r){var k=r[0].trim(), a=map[k];return {id:k,idBackground:a?a.idBackground:'',title:a?a.title:r[2],material:a?a.material:r[11],type:a?a.type:r[3],publication:a?a.publication:'',locality:a?a.locality:'',parent:a?a.parent:'',issue:!a?'Missing posts row':a.duplicate?'Duplicate posts ID':'',status:r[4],ci:r[5],gl:r[6],message:r[9],published:r[12],updated:r[13],url:r[14]};})};
 }
+
+function cgcEditorReturnUrl(){return ScriptApp.getService().getUrl();}
