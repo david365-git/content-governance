@@ -1,5 +1,5 @@
 /** Governance Console v1.0. Existing sheet UI is unchanged. */
-var CGC_VERSION = '1.4.0';
+var CGC_VERSION = '1.4.1';
 function cgcOpenConsole() {
   return HtmlService.createHtmlOutputFromFile('cgc_WebConsole_UI').setTitle('Abbey Content Governance Console');
 }
