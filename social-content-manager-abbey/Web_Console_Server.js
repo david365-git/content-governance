@@ -48,7 +48,10 @@ function scm_webDownload(id) {
 }
 function scm_webRecord(id,url) {
   scm_webGuard_();scm_bgAssertIdle_();
-  return scm_manualMarkPublished(String(id),String(url||''));
+  const post=scm_manualGetPost(String(id)), clean=String(url||'').trim();
+  if(!clean||!scm_manualValidPublishedUrl_(post.platform,clean))throw Error('Enter a valid '+post.platform+' publication URL.');
+  const result=scm_manualMarkPublished(String(id),clean);
+  return {status:result.status,postId:String(id)};
 }
 function scm_webAction(action) {
   scm_webGuard_();scm_bgAssertIdle_();
