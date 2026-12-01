@@ -20,6 +20,12 @@ function generateAzonProductHTML() {
   const introText = String(azonSheet.getRange(row, 5).getValue() || "").trim(); // E
 
   const azonData = azonSheet.getDataRange().getValues();
+  const template = azonBuildProductHTML_([prod1,prod2,prod3],introText,azonData);
+  if (!template.startsWith('ERROR:')) azonSheet.getRange('B5').setValue(template);
+  return template;
+}
+
+function azonBuildProductHTML_(products,introText,azonData) {
 
   function escapeHTML(text) {
     return String(text || "")
@@ -42,7 +48,6 @@ function generateAzonProductHTML() {
     return null;
   }
 
-  const products = [prod1, prod2, prod3];
   let cardsHtml = "";
   let notFound = [];
 
@@ -81,8 +86,6 @@ function generateAzonProductHTML() {
   if (notFound.length > 0) {
     template += '\n<!-- NOT FOUND IN AZON SHEET: ' + notFound.join(', ') + ' -->';
   }
-
-  azonSheet.getRange('B5').setValue(template);
 
   return template;
 }
