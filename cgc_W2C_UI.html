@@ -1,4 +1,29 @@
-<!DOCTYPE html><html><head><base target="_top"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px Arial;color:#172b40;background:#f4f6f9;margin:0}header{background:#163b65;color:white;padding:20px}main{max-width:1200px;margin:auto;padding:20px}.window-card{background:white;padding:18px;border:1px solid #c7d2df;border-radius:8px}.window-header{font-size:22px;font-weight:bold;margin-bottom:12px}button{background:#245da8;color:white;border:0;border-radius:5px;padding:9px;cursor:pointer;font:inherit}button:disabled{opacity:.55}textarea,input{font:inherit}textarea{min-height:100px}label{font-weight:bold}.status-bar{padding:10px;background:#eaf0f7;margin-bottom:10px}.status-bar.fail{background:#fff2d2}.btn-row{display:flex;gap:8px;flex-wrap:wrap}dialog{max-width:600px;width:85%;border:1px solid #8294aa;border-radius:8px}dialog::backdrop{background:#0007}</style></head><body><header><h1>Abbey W2C Media Review</h1><span>Governance Console v1.3.0 · Post <?= postId ?></span></header><main><h2 id="articleTitle">Loading article…</h2><p>Source: New HTML (CT). Planning writes FK and FL; approved final HTML is saved to FL and CT. Nothing is published to WordPress.</p><script>const cgcPostId='<?= postId ?>';let cgcRevision='';</script><?!= sidebar ?><p><a id="returnLink" target="_blank">Open Governance Console</a> · <a id="editorLink" target="_blank">Open CT HTML editor</a></p></main><script>
-google.script.run.withSuccessHandler(function(url){document.getElementById('returnLink').href=url;document.getElementById('editorLink').href=url+'?edit='+encodeURIComponent(cgcPostId);}).cgcEditorReturnUrl();
+<!DOCTYPE html><html><head><base target="_top"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px Arial;color:#172b40;background:#f4f6f9;margin:0}header{background:#163b65;color:white;padding:20px}main{max-width:1200px;margin:auto;padding:20px}.window-card{background:white;padding:18px;border:1px solid #c7d2df;border-radius:8px}.window-header{font-size:22px;font-weight:bold;margin-bottom:12px}button{background:#245da8;color:white;border:0;border-radius:5px;padding:9px;cursor:pointer;font:inherit}button:disabled{opacity:.55}textarea,input{font:inherit}textarea{min-height:100px}label{font-weight:bold}.status-bar{padding:10px;background:#eaf0f7;margin-bottom:10px}.status-bar.fail{background:#fff2d2}.btn-row{display:flex;gap:8px;flex-wrap:wrap}dialog{max-width:600px;width:85%;border:1px solid #8294aa;border-radius:8px}dialog::backdrop{background:#0007}</style></head><body><header><h1>Abbey W2C Media Review</h1><span>Governance Console v1.3.1 · Post <?= postId ?></span></header><main><h2 id="articleTitle">Loading article…</h2><p>Source: New HTML (CT). Planning writes FK and FL; approved final HTML is saved to FL and CT. Nothing is published to WordPress.</p><script>const cgcPostId='<?= postId ?>';let cgcRevision='';</script><?!= sidebar ?>
+<dialog id="reviewDialog" style="width:96vw;max-width:1800px;height:92vh;box-sizing:border-box"><h2>Final article review — unsaved W2C HTML</h2><p>Edit or paste the complete article before saving. No sheet changes are made here until you return the reviewed HTML and press Save.</p><div class="btn-row"><button id="reviewApply">Use reviewed HTML</button><button id="reviewCancel">Cancel review</button></div><iframe id="reviewFrame" title="HTML and WYSIWYG editor" style="width:100%;height:calc(100% - 115px);border:0" sandbox="allow-scripts allow-same-origin"></iframe></dialog><p><a id="returnLink" target="_blank">Open Governance Console</a></p></main><script>
+google.script.run.withSuccessHandler(function(url){document.getElementById('returnLink').href=url;}).cgcEditorReturnUrl();
+const reviewDialog=document.getElementById('reviewDialog'), reviewFrame=document.getElementById('reviewFrame');
+let reviewSource='',reviewRevision='',reviewReady=false;
+function cgcOpenReview(){
+ const value=document.getElementById('w2cUpdatedHtml').value;
+ if(!value.trim()){alert('Build or paste updated HTML first.');return;}
+ reviewSource=value;reviewRevision=cgcRevision;reviewReady=false;
+ document.getElementById('reviewApply').disabled=true;
+ reviewDialog.showModal();
+ reviewFrame.srcdoc=<?!= JSON.stringify(editorHtml).replace(/</g,'\\u003c') ?>;
+}
+window.addEventListener('message',function(ev){
+ if(ev.source!==reviewFrame.contentWindow||!ev.data)return;
+ if(ev.data.type==='cgc-review-ready'&&reviewDialog.open){reviewFrame.contentWindow.postMessage({type:'cgc-review-load',html:reviewSource},'*');}
+ if(ev.data.type==='cgc-review-loaded'&&reviewDialog.open){reviewReady=true;document.getElementById('reviewApply').disabled=false;}
+ if(ev.data.type==='cgc-review-result'&&reviewDialog.open&&reviewReady&&typeof ev.data.html==='string'){
+  if(cgcRevision!==reviewRevision){alert('Article revision changed. Copy the reviewed HTML before closing.');return;}
+  document.getElementById('w2cUpdatedHtml').value=ev.data.html;
+  document.getElementById('statusW2C').textContent='Reviewed HTML returned — not yet saved to sheet.';
+  reviewDialog.close();reviewFrame.srcdoc='';
+ }
+});
+document.getElementById('reviewApply').onclick=()=>{if(reviewReady)reviewFrame.contentWindow.postMessage({type:'cgc-review-export'},'*');};
+function cancelReview(){if(confirm('Discard changes made in this review?')){reviewDialog.close();reviewFrame.srcdoc='';}}
+document.getElementById('reviewCancel').onclick=cancelReview;reviewDialog.addEventListener('cancel',e=>{e.preventDefault();cancelReview();});
 w2cLoadCurrentHtml();
 </script></body></html>
