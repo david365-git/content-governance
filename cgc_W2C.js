@@ -26,7 +26,7 @@ function cgcW2CSave(id,html,revision){
 function cgcW2COutput_(id){
  var t=HtmlService.createTemplateFromFile('cgc_W2C_UI');t.postId=id;
  // Reuse the existing W2C UI and DOM formatter; only the row-bound calls change.
- var s=HtmlService.createHtmlOutputFromFile('ce_Sidebar_W2C').getContent();
+ var s=HtmlService.createHtmlOutputFromFile('ce_Sidebar_W2C').getContent().replace(/\r\n/g,'\n');
  s=s.replace('style="display:none">','style="display:block">')
  .replace(/\.bc_runW2CPlanningAutomated\(\)/g,'.cgcW2CPlan(cgcPostId,cgcRevision)')
  .replace(/\.getW2CFinalHtmlFromSheet\(\)/g,'.cgcW2CLoad(cgcPostId)')
