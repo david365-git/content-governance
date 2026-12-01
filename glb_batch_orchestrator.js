@@ -61,7 +61,7 @@ function glb_progress(){
  var raw=s.getRange(2,1,n-1,11).getDisplayValues();
  return raw.filter(function(r){return r[0];}).map(function(r){return {postId:r[0],postsRow:r[1],title:r[2],type:r[3],status:r[4],ciDate:r[5],solDate:r[6],ciCost:r[7],solCost:r[8],message:r[9],updated:r[10]};});
 }
-function glb_prepare(postIds){
+function glb_prepare(postIds,alreadyLocked){
  var text=String(postIds||''),ids=text.split(/[\s,;]+/).map(function(x){return x.trim();}).filter(Boolean);
  if(!ids.length)throw Error('Enter at least one Post ID');
  if(ids.length>50)throw Error('Maximum 50 Post IDs per batch');
@@ -72,7 +72,7 @@ function glb_prepare(postIds){
  var objects=ids.map(function(id){var x=byId[id];if(!x||x.duplicate)throw Error('Post ID missing or duplicated in posts: '+id);return x;});
  glb_col_(posts,GLB_SOL_HEADER,true);
  var q=glb_setup_();
- var lock=LockService.getScriptLock();if(!lock.tryLock(15000))throw Error('Batch queue busy');
+ var lock=alreadyLocked?null:LockService.getScriptLock();if(lock&&!lock.tryLock(15000))throw Error('Batch queue busy');
  try{
   var last=q.getLastRow(),existing=last>1?q.getRange(2,1,last-1,5).getDisplayValues():[];
   var present={};existing.forEach(function(v,i){if(v[0])present[String(v[0])]={row:i+2,status:String(v[4]||'')};});
@@ -80,7 +80,7 @@ function glb_prepare(postIds){
   var added=newRows.map(function(x,i){var r=last+i+1;return [x.id,x.row,x.title,glb_typeFormula_(r),'QUEUED','','',0,0,'',glb_utc_(),glb_stoneFormula_(r)];});
   if(added.length)q.getRange(last+1,1,added.length,12).setValues(added);
   objects.forEach(function(x){var rec=present[x.id];if(rec&&rec.status==='NOT STARTED')q.getRange(rec.row,5).setValue('QUEUED');});
- }finally{lock.releaseLock();}
+ }finally{if(lock)lock.releaseLock();}
  return {ids:ids,rows:glb_progress().filter(function(x){return seen[x.postId];})};
 }
 /**
