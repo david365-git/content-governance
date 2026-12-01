@@ -5,13 +5,13 @@ function cgcAzonSheet_(){
  if(h.join('|')!=='stone|prod-name|img-link|aff-link|azon-url')throw Error('Unexpected Azon catalogue headers.');
  return sh;
 }
-function cgcAzonValid_(p){return !!p.name&&/^https:\/\/[^\/\s]+\/\S+$/i.test(p.image)&&/^https:\/\/(?:amzn\.to|(?:www\.)?amazon\.co\.uk|(?:www\.)?amazon\.com)\/\S+$/i.test(p.affiliate);}
+function cgcAzonValid_(p){return !!p.name&&/^https:\/\/[^\/\s]+\/\S+$/i.test(p.image)&&/^https:\/\/(?:amzn\.to|(?:www\.)?amazon\.co\.uk|(?:www\.)?amazon\.com|link\.amazon)\/\S+$/i.test(p.affiliate);}
 function cgcAzonCatalog_(){
  var sh=cgcAzonSheet_(),rows=sh.getRange(2,7,Math.max(1,sh.getLastRow()-1),5).getDisplayValues(),seen=Object.create(null),products=[];
  rows.forEach(function(v,i){if(!v.some(Boolean))return;var p={id:i+2,category:v[0],name:v[1],image:v[2],affiliate:v[3],url:v[4],revision:cgcEditorHash_(JSON.stringify(v))};p.valid=cgcAzonValid_(p);products.push(p);var k=p.name.trim().toLowerCase();if(seen[k]){p.valid=false;seen[k].valid=false;}else seen[k]=p;});
  return products;
 }
-function cgcAzonCatalog(id){var c=cgcEditorCell_(id);return {products:cgcAzonCatalog_(),title:c.title};}
+function cgcAzonCatalog(id){var c=cgcEditorCell_(id),sh=cgcAzonSheet_(),stone=c.cell.getSheet().getRange(c.cell.getRow(),7).getDisplayValue(),stones=sh.getRange('A2').getDataValidation();var options=[];if(stones){var args=stones.getCriteriaValues();if(stones.getCriteriaType()===SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST)options=args[0];else if(stones.getCriteriaType()===SpreadsheetApp.DataValidationCriteria.VALUE_IN_RANGE)options=args[0].getDisplayValues().reduce(function(a,v){return a.concat(v);},[]);}return {products:cgcAzonCatalog_(),title:c.title,stone:stone,stones:options.filter(String)};}
 function cgcAzonSaveProduct(id,product){
  cgcEditorCell_(id);
  if(!product||typeof product!=='object')throw Error('Missing product details.');
