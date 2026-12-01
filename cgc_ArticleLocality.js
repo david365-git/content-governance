@@ -22,3 +22,15 @@ function cgcSaveLocality(id,locality,parent,expectedLocality,expectedParent){
  }finally{lock.releaseLock();}
 }
 function cgcProcessingStatus(){return glb_backgroundStatus();}
+
+function cgcStartProcessing(id,mode){
+ id=String(id||'').trim();
+ if(!/^\d+$/.test(id)||['full','solOnly','ciOnly'].indexOf(mode)<0)throw Error('Invalid processing request.');
+ var ss=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('CGC_SPREADSHEET_ID'));
+ SpreadsheetApp.setActiveSpreadsheet(ss);
+ var a=glb_lookup_(id),sh=glb_posts_();
+ if(!a.material.trim())throw Error('Stone type is missing.');
+ if((a.type==='Case Study'||a.type==='Geo Service Page')&&!sh.getRange(a.row,115).getDisplayValue().trim())throw Error('Locality is required before processing.');
+ return glb_backgroundStart(id,mode);
+}
+function cgcStopProcessing(){return glb_backgroundStop();}
