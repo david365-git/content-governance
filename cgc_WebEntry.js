@@ -6,5 +6,7 @@ function doGet(e) {
   if(fi){if(!/^\d+$/.test(fi))throw Error('Invalid Post ID');return cgcFiOutput_(fi);}
   var w2c=e&&e.parameter&&e.parameter.w2c;
   if(w2c){if(!/^\d+$/.test(w2c))throw Error('Invalid Post ID');return cgcW2COutput_(w2c);}
+  var w6=e&&e.parameter&&e.parameter.w6;
+  if(w6){if(!/^\d+$/.test(w6))throw Error('Invalid Post ID');return cgcW6Output_(w6);}
   return cgcOpenConsole();
 }
