@@ -33,6 +33,32 @@ function cgcW2COutput_(id){
  .replace(/\.saveW2CFinalHtmlToSheet\(\s*html\s*\)/g,'.cgcW2CSave(cgcPostId,html,cgcRevision)')
  .replace("String(res.html || '');","String(res.html || '');\n      cgcRevision=res.revision; document.getElementById('articleTitle').textContent=res.title||'';")
  .replace("resultDiv.innerText =\n            '✔ Updated HTML saved to columns FL and CT.';","cgcRevision=res.revision; resultDiv.innerText = res.message;")
+ .replace('onclick="w2cCopyUpdatedHtml()"','onclick="w2cCopyUpdatedHtml()"')
+ .replace('onclick="w2cSaveUpdatedHtml()"','onclick="w2cSaveUpdatedHtml()"')
+ .replace('✔ Save Updated HTML to FL + CT','✔ Save Final Approved HTML to FL + CT')
+ .replace('Accepted media URLs are inserted as final figure HTML.','Accepted media URLs are inserted as final figure HTML. You can edit or paste the entire article here or open the review editor before saving.')
+ .replace(/(<button\s+class="btn-copy"\s+onclick="w2cCopyUpdatedHtml\(\)")/,'<button type="button" class="btn-generate" onclick="cgcOpenReview()">Review / edit updated HTML</button>\n        $1')
  .replace(/#2e7d32|#558b2f/gi,'#245da8').replace(/#c62828|#b71c1c/gi,'#805400');
- t.sidebar=s;return t.evaluate().setTitle('Abbey W2C Media Review');
+ t.sidebar=s;t.editorHtml=cgcW2CReviewEditor_();return t.evaluate().setTitle('Abbey W2C Media Review');
+}
+
+function cgcW2CReviewEditor_(){
+ var e=HtmlService.createHtmlOutputFromFile('cgc_HtmlEditor_UI').getContent().replace(/\r\n/g,'\n');
+ e=e.replace("const postId='<?= postId ?>', sheetDialog=<?= sheetDialog ? 'true' : 'false' ?>;","const postId='', sheetDialog=false;")
+ .replace('<button id="back">Return to queue / close</button>','<button id="back">Return reviewed HTML</button>')
+ .replace('Save HTML to CT','Use reviewed HTML')
+ .replace('Loading CT…','Unsaved W2C article')
+ .replace("src.value===original?'Saved / unchanged':'Unsaved changes'","src.value===original?'Review draft — not saved to sheet':'Unsaved review changes'")
+ .replace('!loaded||busy||src.value===original','!loaded||busy||!src.value.trim()');
+ var start=e.indexOf("el('save').onclick=");
+ if(start<0)throw Error('Review editor save handler missing');
+ var end=e.indexOf('</script>',start);
+ if(end<0)throw Error('Review editor script missing');
+ e=e.slice(0,start)+
+ "function exportReview(){if(!loaded||busy)return;if(visual){document.activeElement.blur();render();}if(!src.value.trim()){msg('HTML cannot be empty.');return;}parent.postMessage({type:'cgc-review-result',html:src.value},'*');}\n"+
+ "el('save').onclick=exportReview;el('back').onclick=exportReview;\n"+
+ "window.addEventListener('message',function(ev){if(ev.source!==parent||!ev.data)return;if(ev.data.type==='cgc-review-load'&&!loaded&&typeof ev.data.html==='string'){original=ev.data.html;src.value=original;src.disabled=false;loaded=true;el('title').textContent='Unsaved W2C article — review and edit';remember();render();state();parent.postMessage({type:'cgc-review-loaded'},'*');}else if(ev.data.type==='cgc-review-export')exportReview();});\n"+
+ "parent.postMessage({type:'cgc-review-ready'},'*');\n"+e.slice(end);
+ if(e.indexOf('<?')>=0||e.indexOf('google.script.run')>=0)throw Error('Review editor must not load or save sheet content.');
+ return e;
 }
