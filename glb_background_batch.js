@@ -28,7 +28,9 @@ function glb_backgroundFinish_(job,status,message){
   glb_backgroundRemoveTriggers_();
 }
 function glb_backgroundStart(idsText,mode){
-  mode=mode==='solOnly'?'solOnly':'full';
+  mode=mode==='solOnly'?'solOnly':mode==='ciOnly'?'ciOnly':'full';
+  var ss=glb_backgroundSpreadsheet_();
+  SpreadsheetApp.setActiveSpreadsheet(ss);
   var ids=String(idsText||'').split(/[\s,;]+/).map(function(x){return x.trim();}).filter(Boolean);
   if(!ids.length||ids.length>50||ids.some(function(x){return !/^\d+$/.test(x);}))
     throw Error('Enter 1–50 valid numeric Post IDs');
@@ -39,9 +41,9 @@ function glb_backgroundStart(idsText,mode){
     if(previous&&(previous.state==='RUNNING'||previous.state==='REVIEW REQUIRED'||previous.inflight))
       throw Error('A batch is running or has an unresolved stage. Inspect it before starting another; no automatic retry is permitted.');
     // Existing preparation retains row mapping and validation.
-    var prepared=glb_prepare(ids.join('\n'));
+    var prepared=glb_prepare(ids.join('\n'),true);
     if(!prepared||!prepared.ids||!prepared.ids.length)throw Error('No Post IDs prepared');
-    var job={version:1,ids:prepared.ids,index:0,phase:mode==='solOnly'?'SOL':'CI',
+    var job={version:1,spreadsheetId:ss.getId(),ids:prepared.ids,index:0,phase:mode==='solOnly'?'SOL':'CI',
       mode:mode,state:'RUNNING',message:'Waiting for Apps Script scheduler',
       stopRequested:false,inflight:null,inflightSince:null,startedUtc:glb_utc_(),updatedUtc:glb_utc_()};
     // Persist before scheduling; fail closed if scheduling is unsuccessful.
@@ -97,7 +99,7 @@ function glb_backgroundStep(){
       return;
     }
     if(job.stopRequested){glb_backgroundFinish_(job,'STOPPED','Stopped before next stage');return;}
-    if(job.index>=job.ids.length){glb_backgroundFinish_(job,'COMPLETE','All Post IDs completed through W5C');return;}
+    if(job.index>=job.ids.length){glb_backgroundFinish_(job,'COMPLETE','All Post IDs completed '+(job.mode==='ciOnly'?'Content Intelligence':'through W5C'));return;}
     id=job.ids[job.index];phase=job.phase;
     // Reserve the stage BEFORE executing any paid or sheet-mutating work.
     job.inflight=id+':'+phase;job.inflightSince=Date.now();
@@ -106,6 +108,12 @@ function glb_backgroundStep(){
   }finally{lock.releaseLock();}
   var result=null,error='';
   try{
+    var ss=job.spreadsheetId?SpreadsheetApp.openById(job.spreadsheetId):glb_backgroundSpreadsheet_();
+    SpreadsheetApp.setActiveSpreadsheet(ss);
+    var a=glb_lookup_(id),sh=glb_posts_();
+    ss.setActiveSheet(sh);
+    sh.setActiveRange(sh.getRange(a.row,1));
+    if(!SpreadsheetApp.getActiveSpreadsheet()||SpreadsheetApp.getActiveSpreadsheet().getId()!==ss.getId()||sh.getActiveRange().getRow()!==a.row||String(sh.getRange(a.row,4).getDisplayValue()).trim()!==id)throw Error('Unable to establish verified spreadsheet and Post ID context.');
     if(phase==='SOL'&&job.mode==='solOnly')result=glb_runSolOnly(id);
     else if(phase==='CI'||phase==='SOL')result=glb_runDirectPost(id,phase);
     else if(phase==='W5'||phase==='W5C')result=glb_runSeoStage(id,phase);
@@ -123,14 +131,23 @@ function glb_backgroundStep(){
       return;
     }
     latest.inflight=null;latest.inflightSince=null;
-    if(phase==='CI')latest.phase='SOL';
+    if(phase==='CI'&&latest.mode==='ciOnly'){latest.index++;latest.phase='CI';}
+    else if(phase==='CI')latest.phase='SOL';
     else if(phase==='SOL')latest.phase='W5';
     else if(phase==='W5')latest.phase='W5C';
     else {latest.index++;latest.phase=latest.mode==='solOnly'?'SOL':'CI';}
     latest.message='Completed '+id+' — '+phase;
     if(latest.stopRequested)glb_backgroundFinish_(latest,'STOPPED','Stopped after '+id+' — '+phase);
     else if(latest.index>=latest.ids.length)
-      glb_backgroundFinish_(latest,'COMPLETE','All '+latest.ids.length+' Post IDs completed through W5C');
+      glb_backgroundFinish_(latest,'COMPLETE','All '+latest.ids.length+' Post IDs completed '+(latest.mode==='ciOnly'?'Content Intelligence':'through W5C'));
     else glb_backgroundWrite_(latest);
   }finally{lock.releaseLock();}
+}
+function glb_backgroundSpreadsheet_(){
+ var ss=SpreadsheetApp.getActiveSpreadsheet();
+ var id=PropertiesService.getScriptProperties().getProperty('CGC_SPREADSHEET_ID');
+ if(!ss&&id)ss=SpreadsheetApp.openById(id);
+ if(!ss||!ss.getSheetByName('posts'))throw Error('Cannot establish Content Governance spreadsheet.');
+ if(id&&ss.getId()!==id)throw Error('Active spreadsheet does not match configured Content Governance spreadsheet.');
+ return ss;
 }
