@@ -1,5 +1,5 @@
 /** Governance Console v1.0. Existing sheet UI is unchanged. */
-var CGC_VERSION = '1.5.5';
+var CGC_VERSION = '1.5.6';
 function cgcOpenConsole() {
   return HtmlService.createHtmlOutputFromFile('cgc_WebConsole_UI').setTitle('Abbey Content Governance Console');
 }
@@ -27,3 +27,29 @@ function cgcGetQueue() {
 }
 
 function cgcEditorReturnUrl(){return ScriptApp.getService().getUrl();}
+
+/** Explicit owner action. Reads published WordPress content; writes only the Social Article Library. */
+function cgcSendArticleToSocial(id){
+ id=String(id||'').trim();
+ if(!/^\d+$/.test(id))throw Error('Invalid Post ID.');
+ var lock=LockService.getScriptLock();if(!lock.tryLock(1500))throw Error('Another Content Engine operation is active. Try again after it finishes.');
+ try{
+  var job=glb_backgroundRead_();
+  if(job&&(job.state==='RUNNING'||job.inflight||job.state==='REVIEW REQUIRED'))throw Error('Finish or resolve background processing before sending.');
+  var props=PropertiesService.getScriptProperties();
+  if(props.getProperty('CGC_W6_PENDING_'+id))throw Error('Resolve the outstanding W6 publication check first.');
+  var sheetId=props.getProperty('CGC_SPREADSHEET_ID');
+  if(!sheetId)throw Error('Governance spreadsheet is not configured.');
+  var ss=SpreadsheetApp.openById(sheetId),source=ss.getSheetByName('posts');
+  if(!source||source.getLastRow()<2)throw Error('Posts sheet missing or empty.');
+  var matches=[];source.getRange(2,4,source.getLastRow()-1,1).getDisplayValues().forEach(function(row,i){if(row[0].trim()===id)matches.push(i+2);});
+  if(matches.length!==1)throw Error('Expected exactly one posts row for '+id+'. Nothing sent.');
+  var live=ce_w6WpRequest_('get','/wp-json/wp/v2/posts/'+id+'?context=edit&_fields=id,status,link,modified,title,content');
+  if(String(live.id)!==id||live.status!=='publish'||typeof (live.content&&live.content.raw)!=='string'||!live.content.raw.trim()||typeof (live.title&&live.title.raw)!=='string'||!live.title.raw.trim())throw Error('WordPress did not confirm a currently published article with readable content. Nothing sent.');
+  if(/class\s*=\s*["'][^"']*\bw2c-media-placeholder\b/i.test(live.content.raw))throw Error('Published content contains unresolved media placeholders. Nothing sent.');
+  var result=ce_sendArticleRowToSocialManager_(source,matches[0],live);
+  SpreadsheetApp.flush();
+  result.message='Post '+id+(result.action==='UNCHANGED'?' is already up to date in':result.action==='CREATED'?' added to':' updated in')+' Social Content Manager Article Library.\nLive published WordPress content and image references verified.\nOpen Social Content Manager and run Prepare Outstanding Articles. No social posts published.';
+  return result;
+ }finally{lock.releaseLock();}
+}
