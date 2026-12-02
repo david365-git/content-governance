@@ -37,6 +37,14 @@ function cgcW2COutput_(id){
  .replace('Accepted media URLs are inserted as final figure HTML.','Accepted media URLs are inserted as final figure HTML. You can edit or paste the entire article here or open the review editor before saving.')
  .replace(/(<button\s+class="btn-copy"\s+onclick="w2cCopyUpdatedHtml\(\)")/,'<button type="button" class="btn-generate" onclick="cgcOpenReview()">Review / edit updated HTML</button>\n        $1')
  .replace(/#2e7d32|#558b2f/gi,'#245da8').replace(/#c62828|#b71c1c/gi,'#805400');
+ // Override copy handlers only in the web workspace; leave the sheet sidebar unchanged.
+ s=s.replace('</script>',[
+ "w2cCopyCurrentHtml=function(){return cgcCopyText(document.getElementById('w2cCurrentHtml').value,document.querySelector('[onclick=\"w2cCopyCurrentHtml()\"]'));};",
+ "w2cCopyUpdatedHtml=function(){return cgcCopyText(document.getElementById('w2cUpdatedHtml').value,document.querySelector('[onclick=\"w2cCopyUpdatedHtml()\"]'));};",
+ "w2cCopyGeneratorPrompt=function(n){var field=document.getElementById('w2cPrompt_'+n);if(field)return cgcCopyText(field.value,document.querySelector('[onclick=\"w2cCopyGeneratorPrompt('+n+')\"]'));};",
+ "w2cCopySuggestedSlug=function(n,slug){return cgcCopyText(slug,document.getElementById('w2cCopySlug_'+n));};",
+ "</script>"
+ ].join('\n'));
  t.sidebar=s;t.editorHtml=cgcW2CReviewEditor_();return t.evaluate().setTitle('Abbey W2C Media Review');
 }
 
