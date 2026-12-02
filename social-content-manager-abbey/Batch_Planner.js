@@ -90,7 +90,7 @@ function scm_autoScheduleGBP() {
   const waiting=queue.rows.filter(r=>r.item.Platform==='GBP' &&
     !scm_validDate_(r.item['Scheduled Date']) &&
     !['REJECTED','PAUSED'].includes(String(r.item.Approval||'')) &&
-    !['PUBLISHED','PUBLISHING'].includes(String(r.item['Publication Status']||'')));
+    !['PUBLISHED','PUBLISHING','GBP PENDING','REVIEW REQUIRED'].includes(String(r.item['Publication Status']||'')));
   const buckets=new Map();
   for(const row of waiting){
     const id=String(row.item['Article Post ID']);

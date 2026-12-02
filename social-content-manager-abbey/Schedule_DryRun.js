@@ -104,7 +104,7 @@ function scm_syncPublishingSchedule() {
     if(p.Platform!=='GBP'||!scm_validDate_(p['Scheduled Date'])||!scm_validTime_(p['Scheduled Time (UK)']))continue;
     const approval=String(p.Approval||'DRAFT');
     const prior=String(p['Publication Status']||'');
-    const status=prior==='PUBLISHED'||prior==='PUBLISHING'||prior==='REVIEW REQUIRED'
+    const status=prior==='PUBLISHED'||prior==='PUBLISHING'||prior==='REVIEW REQUIRED'||prior==='GBP PENDING'
       ?prior:(approval==='APPROVED'?'SCHEDULED':'NOT SCHEDULED');
     put(queue,r,'Publication Status',status);
     const fields={

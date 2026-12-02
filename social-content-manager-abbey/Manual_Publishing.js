@@ -96,7 +96,7 @@ function scm_manualReschedule_() {
   let scheduled=0;
   for(const platform of ['GBP','FACEBOOK','X','PINTEREST','INSTAGRAM']) {
     const available=queue.rows.filter(r=>String(r.item.Platform)===platform &&
-      !['PUBLISHED','PUBLISHING','PAUSED','REJECTED'].includes(String(r.item['Publication Status'])) &&
+      !['PUBLISHED','PUBLISHING','GBP PENDING','REVIEW REQUIRED','PAUSED','REJECTED'].includes(String(r.item['Publication Status'])) &&
       !['PAUSED','REJECTED'].includes(String(r.item.Approval)));
     const groups=new Map();
     available.forEach(r=>{
@@ -245,7 +245,7 @@ function scm_manualFilename_(p){
   return (/^\d+$/.test(id)?id+'-':'')+name+'-'+String(p.Platform||'social').toLowerCase()+'.jpg';
 }
 function scm_manualCanRecord_(p){
- return ['DRAFT','APPROVED'].includes(String(p.Approval))&&
+ return !(p.Platform==='GBP'&&PropertiesService.getScriptProperties().getProperty(scm_gbpAttemptKey_(p['Social Post ID'])))&&['DRAFT','APPROVED'].includes(String(p.Approval))&&
  ['NOT SCHEDULED','SCHEDULED'].includes(String(p['Publication Status']))&&
  /^https:\/\/www\.abbeyfloorcare\.co\.uk\/wp-content\/uploads\/abbey-social-temp\/social-[a-f0-9]{64}\.jpg$/i.test(String(p['Prepared JPG URL']||''));
 }
