@@ -28,7 +28,7 @@ function scm_gbpApplyResult_(q,remote){
  props.setProperty(key,JSON.stringify({name,state:String(remote.state||''),at:scm_now_()}));
  const url=/^https:\/\/(?:www\.)?google\.(?:com|co\.uk)\/[^\s]+$/i.test(String(remote.searchUrl||''))?String(remote.searchUrl):'';
  const live=remote.state==='LIVE',rejected=remote.state==='REJECTED';
- const status=live?'PUBLISHED':rejected?'REVIEW REQUIRED':'GBP PENDING';
+ const status=live?'PUBLISHED':rejected?'REVIEW REQUIRED':'PUBLISHING';
  scm_setField_(queue,row,'Platform Post ID',name);
  scm_setField_(queue,row,'Last Error',rejected?'Google rejected the post. Inspect it in Business Profile; do not resend.':'');
  if(live)scm_setField_(queue,row,'Published UTC',scm_now_());
@@ -36,7 +36,7 @@ function scm_gbpApplyResult_(q,remote){
  SpreadsheetApp.flush();
  scm_gbpLog_(p,status,'Google state: '+String(remote.state||'UNKNOWN'),name,url);
  scm_manualRefreshViews_();
- return {status,name,url,message:live?'Google confirms the post is live.':rejected?'Google rejected the post. No retry was sent.':'Google accepted the post; check its status before attempting anything further.'};
+ return {status,googleState:String(remote.state||''),name,url,message:live?'Google confirms the post is live.':rejected?'Google rejected the post. No retry was sent.':'Google accepted the post; check its status before attempting anything further.'};
 }
 function scm_webPublishGBP(id,expectedText,expectedImage,expectedArticle){
  scm_webGuard_();scm_bgAssertIdle_();
