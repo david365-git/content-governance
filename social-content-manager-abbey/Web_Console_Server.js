@@ -25,7 +25,7 @@ function scm_webSnapshot() {
     const quality=String(review?.Status||'NOT REVIEWED');
     const qualityCurrent=quality==='APPLIED' && String(review['Suggested Draft']||'').trim()===String(p['Draft Text']||'').trim() && (String(p.Platform)!=='PINTEREST'||String(review['Suggested Pin Title']||'').trim()===String(p['Pinterest Pin Title']||'').trim());
     let googleState='';if(p.Platform==='GBP'){try{googleState=String(JSON.parse(attempts[scm_gbpAttemptKey_(id)]||'{}').state||'');}catch(e){}}
-    return {googleState,imageState:imageReady?'READY':String(job?.['Processing Status']||'')==='FAILED'?'FAILED':'PENDING',qualityCurrent,reviewReason:String(review?.Notes||'').slice(0,400),lastError:String(p['Last Error']||job?.['Last Error']||'').slice(0,250),id,articleId:String(p['Article Post ID']),title:titles.get(String(p['Article Post ID']))||'',platform:String(p.Platform),date:scm_validDate_(p['Scheduled Date']),time:String(p['Scheduled Time (UK)'] instanceof Date?Utilities.formatDate(p['Scheduled Time (UK)'],'Europe/London','HH:mm'):p['Scheduled Time (UK)']||''),status,approval:String(p.Approval),image:String(p['Prepared JPG URL']||''),quality:String(review?.Status||'NOT REVIEWED'),canRecord:scm_manualCanRecord_(p),published:String(p['Published UTC']||''),url:/^https:\/\//i.test(String(p['Platform Post ID']||''))?String(p['Platform Post ID']):'',gbpReference:p.Platform==='GBP'&&String(p['Platform Post ID']||'').startsWith('accounts/')?String(p['Platform Post ID']):''};
+    return {calendarLocked:!!attempts[scm_calendarLockKey_(id)],calendarProtected:scm_calendarProtected_(p,attempts),googleState,imageState:imageReady?'READY':String(job?.['Processing Status']||'')==='FAILED'?'FAILED':'PENDING',qualityCurrent,reviewReason:String(review?.Notes||'').slice(0,400),lastError:String(p['Last Error']||job?.['Last Error']||'').slice(0,250),id,articleId:String(p['Article Post ID']),title:titles.get(String(p['Article Post ID']))||'',platform:String(p.Platform),date:scm_validDate_(p['Scheduled Date']),time:String(p['Scheduled Time (UK)'] instanceof Date?Utilities.formatDate(p['Scheduled Time (UK)'],'Europe/London','HH:mm'):p['Scheduled Time (UK)']||''),status,approval:String(p.Approval),image:String(p['Prepared JPG URL']||''),quality:String(review?.Status||'NOT REVIEWED'),canRecord:scm_manualCanRecord_(p),published:String(p['Published UTC']||''),url:/^https:\/\//i.test(String(p['Platform Post ID']||''))?String(p['Platform Post ID']):'',gbpReference:p.Platform==='GBP'&&String(p['Platform Post ID']||'').startsWith('accounts/')?String(p['Platform Post ID']):''};
   });
   return {articles:articles.filter(a=>a['Article Post ID']).map(a=>{
     const id=String(a['Article Post ID']), own=posts.filter(p=>p.articleId===id);
@@ -133,4 +133,26 @@ function scm_webLogStage_(stage,result){
   // One record per bounded stage. Prefix avoids spreadsheet formula interpretation.
   scm_append_(SCM.log,{'Event ID':scm_id_('EVT'),'Action':'WEB PREPARATION STAGE','Attempt UTC':scm_now_(),'Result':stage,'Details':'Result:\n'+details.slice(0,12000),'Request Fingerprint':scm_id_('WEB')});
   return details;
+}
+
+/** Calendar operations are owner-only and never publish. */
+function scm_webRebalanceCalendar(){
+ scm_webGuard_();scm_bgAssertIdle_();
+ const lock=LockService.getScriptLock();if(!lock.tryLock(1500))throw Error('Queue busy. Try later.');
+ try{scm_bgAssertIdle_();const result=scm_manualReschedule_();scm_manualRefreshViews_();scm_webLogStage_('CALENDAR REBALANCE',JSON.stringify(result));return result;}finally{lock.releaseLock();}
+}
+function scm_webCalendarLock(id,locked){
+ scm_webGuard_();scm_bgAssertIdle_();
+ if(typeof locked!=='boolean')throw Error('Invalid lock selection.');
+ const lock=LockService.getScriptLock();if(!lock.tryLock(1500))throw Error('Queue busy.');
+ try{
+  scm_bgAssertIdle_();
+  const rows=scm_rows_(SCM.queue).rows.filter(r=>String(r.item['Social Post ID'])===String(id));
+  if(rows.length!==1)throw Error('Unique post required.');
+  const p=rows[0].item,props=PropertiesService.getScriptProperties(),all=props.getProperties(),key=scm_calendarLockKey_(id);
+  delete all[key];
+  if(scm_calendarProtected_(p,all)||!scm_validDate_(p['Scheduled Date'])||!scm_validTime_(p['Scheduled Time (UK)']))throw Error('Only outstanding posts with an existing date and time may be locked or unlocked.');
+  if(locked)props.setProperty(key,'YES');else props.deleteProperty(key);
+  return {locked};
+ }finally{lock.releaseLock();}
 }

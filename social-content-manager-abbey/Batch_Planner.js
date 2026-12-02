@@ -84,51 +84,8 @@ function scm_dateAdd_(yyyyMMdd, days) {
 /** Schedule unscheduled GBP drafts without approving them or overwriting existing dates. */
 function scm_autoScheduleGBP() {
   scm_scheduleConfig_();
-  const queue=scm_rows_(SCM.queue);
-  const existing=queue.rows.filter(r=>r.item.Platform==='GBP' && scm_validDate_(r.item['Scheduled Date']));
-  const usedDates=new Set(existing.map(r=>scm_validDate_(r.item['Scheduled Date'])));
-  const waiting=queue.rows.filter(r=>r.item.Platform==='GBP' &&
-    !scm_validDate_(r.item['Scheduled Date']) &&
-    !['REJECTED','PAUSED'].includes(String(r.item.Approval||'')) &&
-    !['PUBLISHED','PUBLISHING','GBP PENDING','REVIEW REQUIRED'].includes(String(r.item['Publication Status']||'')));
-  const buckets=new Map();
-  for(const row of waiting){
-    const id=String(row.item['Article Post ID']);
-    if(!buckets.has(id))buckets.set(id,[]);
-    buckets.get(id).push(row);
-  }
-  const articleIds=Array.from(buckets.keys());
-  let cursor=0, offset=SCM_BATCH.startDelayDays, planned=0;
-  const schedule=scm_rows_('Publishing Schedule');
-  const scheduledIds=new Set(schedule.rows.map(r=>String(r.item['Social Post ID'])));
-  while(articleIds.some(id=>buckets.get(id).length) && planned<SCM_BATCH.maxNewPostsPerRun){
-    const id=articleIds[cursor++%articleIds.length], bucket=buckets.get(id);
-    if(!bucket.length)continue;
-    const row=bucket.shift();
-    let date=scm_nextUKDay_(offset);
-    while(usedDates.has(date)){offset+=SCM_BATCH.daysBetween;date=scm_nextUKDay_(offset);}
-    usedDates.add(date);offset+=SCM_BATCH.daysBetween;
-    scm_setField_(queue,row,'Scheduled Date',date);
-    scm_setField_(queue,row,'Scheduled Time (UK)',SCM_BATCH.scheduledTime);
-    const approved=String(row.item.Approval)==='APPROVED';
-    scm_setField_(queue,row,'Publication Status',approved?'SCHEDULED':'NOT SCHEDULED');
-    if(!scheduledIds.has(String(row.item['Social Post ID']))) {
-      scm_append_('Publishing Schedule',{
-        'Social Post ID':row.item['Social Post ID'],
-        'Article Post ID':row.item['Article Post ID'],
-        'Image Opportunity ID':row.item['Opportunity ID'],
-        'Platform':'GBP',
-        'Scheduled Date':date,'Scheduled Time (UK)':SCM_BATCH.scheduledTime,
-        'Approval':row.item.Approval,
-        'Publication Status':approved?'SCHEDULED':'NOT SCHEDULED',
-        'Last Checked UTC':scm_now_(),
-        'Notes':'Auto-planned; no external posting and approval still required.'
-      });
-      scheduledIds.add(String(row.item['Social Post ID']));
-    }
-    planned++;
-  }
-  return {planned:planned,remaining:waiting.length-planned};
+  const result=scm_manualReschedule_('GBP');
+  return {planned:result.scheduled,remaining:0,calendar:result};
 }
 /** One run: safe selection, generate the eligible drafts, schedule them. */
 function scm_batchPlanGBP() {

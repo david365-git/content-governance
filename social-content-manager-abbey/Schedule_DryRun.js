@@ -101,15 +101,13 @@ function scm_syncPublishingSchedule() {
   };
   for(const r of queue.rows) {
     const p=r.item;
-    if(p.Platform!=='GBP'||!scm_validDate_(p['Scheduled Date'])||!scm_validTime_(p['Scheduled Time (UK)']))continue;
+    if(!Object.keys(SCM_MANUAL.days).includes(String(p.Platform))||!scm_validDate_(p['Scheduled Date'])||!scm_validTime_(p['Scheduled Time (UK)']))continue;
     const approval=String(p.Approval||'DRAFT');
     const prior=String(p['Publication Status']||'');
-    const status=prior==='PUBLISHED'||prior==='PUBLISHING'||prior==='REVIEW REQUIRED'||prior==='GBP PENDING'
-      ?prior:(approval==='APPROVED'?'SCHEDULED':'NOT SCHEDULED');
-    put(queue,r,'Publication Status',status);
+    const status=prior; // mirror the queue without changing approval or publication state
     const fields={
       'Social Post ID':p['Social Post ID'],'Article Post ID':p['Article Post ID'],
-      'Image Opportunity ID':p['Opportunity ID'],'Platform':'GBP',
+      'Image Opportunity ID':p['Opportunity ID'],'Platform':p.Platform,
       'Scheduled Date':scm_validDate_(p['Scheduled Date']),
       'Scheduled Time (UK)':scm_validTime_(p['Scheduled Time (UK)']),
       'Approval':approval,'Publication Status':status,
@@ -117,7 +115,7 @@ function scm_syncPublishingSchedule() {
     };
     const calendarRow=indexed.get(String(p['Social Post ID']));
     if(calendarRow){
-      ['Scheduled Date','Scheduled Time (UK)','Approval','Publication Status','Last Checked UTC']
+      ['Platform','Scheduled Date','Scheduled Time (UK)','Approval','Publication Status','Last Checked UTC']
         .forEach(name=>put(cal,calendarRow,name,fields[name]));
       updated++;
     }else{scm_append_('Publishing Schedule',fields);added++;}

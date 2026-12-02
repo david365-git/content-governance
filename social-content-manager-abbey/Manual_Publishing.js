@@ -81,52 +81,88 @@ function scm_createFacebookAndXDrafts() {
   }
   return {created};
 }
-function scm_manualNextSlots_(platform,total) {
-  const days=SCM_MANUAL.days[platform],results=[],now=new Date();
-  const start=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1,12));
-  for(let i=0;i<500&&results.length<total;i++) {
-    const date=new Date(start.getTime()+i*86400000);
-    if(!days.includes(date.getUTCDay()))continue;
-    results.push(Utilities.formatDate(date,'UTC','yyyy-MM-dd'));
-  }
-  if(results.length<total)throw new Error('Scheduling horizon exceeded for '+platform);
-  return results;
+/** Calendar is advisory; only owner clicks publish. Dates are UK local. */
+function scm_calendarLockKey_(id){return 'SCM_CAL_LOCK_'+id;}
+function scm_calendarProtected_(p,props){
+ const id=String(p['Social Post ID']||'');
+ return !id||!['NOT SCHEDULED','SCHEDULED'].includes(String(p['Publication Status']))||
+ !['DRAFT','APPROVED'].includes(String(p.Approval))||!!p['Platform Post ID']||!!p['Published UTC']||
+ !!props[scm_calendarLockKey_(id)]||!!props['SCM_GBP_ATTEMPT_'+id];
 }
-function scm_manualReschedule_() {
-  const queue=scm_rows_(SCM.queue);
-  const imgs=new Map(scm_rows_(SCM.images).rows.map(r=>[String(r.item['Opportunity ID']),r.item]));
-  let scheduled=0;
-  for(const platform of ['GBP','FACEBOOK','X','PINTEREST','INSTAGRAM','LINKEDIN']) {
-    const available=queue.rows.filter(r=>String(r.item.Platform)===platform &&
-      !['PUBLISHED','PUBLISHING','GBP PENDING','REVIEW REQUIRED','PAUSED','REJECTED'].includes(String(r.item['Publication Status'])) &&
-      !['PAUSED','REJECTED'].includes(String(r.item.Approval)));
-    const occupied=new Set(queue.rows.filter(r=>String(r.item.Platform)===platform).map(r=>scm_validDate_(r.item['Scheduled Date'])).filter(Boolean));
-    const groups=new Map();
-    available.filter(r=>!scm_validDate_(r.item['Scheduled Date'])).forEach(r=>{
-      const article=String(r.item['Article Post ID']);
-      if(!groups.has(article))groups.set(article,[]);
-      groups.get(article).push(r);
-    });
-    for(const group of groups.values())group.sort((a,b)=>{
-      const ai=Number(imgs.get(String(a.item['Opportunity ID']))?.['Image Number']||0);
-      const bi=Number(imgs.get(String(b.item['Opportunity ID']))?.['Image Number']||0);
-      return ai-bi;
-    });
-    const order=[...groups.keys()].sort();
-    // Rotate articles, preserving the order of photographs inside each article.
-    const arranged=[];
-    while(order.some(key=>groups.get(key).length)) {
-      for(const key of order)if(groups.get(key).length)arranged.push(groups.get(key).shift());
+/** Pure planning function; virtual dates rotate articles after first exposure. */
+function scm_calendarOrder_(groups,history,received){
+ const last=new Map(history),ordered=[];
+ while([...groups.values()].some(g=>g.length)){
+  const keys=[...groups.keys()].filter(k=>groups.get(k).length);
+  keys.sort((a,b)=>{
+   const x=last.get(a)||'',y=last.get(b)||'';
+   if(!x&&!y)return (received.get(b)||'').localeCompare(received.get(a)||'')||a.localeCompare(b);
+   return x.localeCompare(y)||a.localeCompare(b);
+  });
+  const id=keys[0];ordered.push(groups.get(id).shift());
+  last.set(id,'9999-12-31 '+String(ordered.length).padStart(10,'0'));
+ }
+ return ordered;
+}
+function scm_manualReschedule_(onlyPlatform){
+ const queue=scm_rows_(SCM.queue),props=PropertiesService.getScriptProperties().getProperties();
+ const imgs=new Map(scm_rows_(SCM.images).rows.map(r=>[String(r.item['Opportunity ID']),r.item]));
+ const received=new Map(scm_rows_(SCM.articles).rows.map(r=>{
+  const v=r.item['Received UTC'];return [String(r.item['Article Post ID']),v instanceof Date?v.toISOString():String(v||'')];
+ }));
+ const now=new Date(),today=Utilities.formatDate(now,'Europe/London','yyyy-MM-dd'),clock=Utilities.formatDate(now,'Europe/London','HH:mm');
+ const plan=[],summary={},ids=new Set();let protectedCount=0;
+ for(const row of queue.rows){const id=String(row.item['Social Post ID']||'');if(!id)continue;if(ids.has(id))throw Error('Duplicate post ID: '+id);ids.add(id);}
+ for(const platform of Object.keys(SCM_MANUAL.days)){
+  if(onlyPlatform&&platform!==onlyPlatform)continue;
+  const rows=queue.rows.filter(r=>r.item.Platform===platform),groups=new Map(),history=new Map(),occupied=new Set();
+  for(const row of rows){
+   const p=row.item,id=String(p['Article Post ID']),d=scm_validDate_(p['Scheduled Date']);
+   if(scm_calendarProtected_(p,props)){
+    protectedCount++;
+    if(d)occupied.add(d);
+    if(p['Published UTC']){
+     const v=new Date(p['Published UTC']),actual=isNaN(v.valueOf())?d:Utilities.formatDate(v,'Europe/London','yyyy-MM-dd');
+     if(actual){occupied.add(actual);if(actual>(history.get(id)||''))history.set(id,actual);}
+    }else if(p['Publication Status']==='PUBLISHED'||p['Platform Post ID']||props['SCM_GBP_ATTEMPT_'+String(p['Social Post ID'])]){
+     // A pending submission is treated as a prior exposure for ordering, not as a confirmed live publication.
+     const actual=d||today;if(actual>(history.get(id)||''))history.set(id,actual);
     }
-    const dates=scm_manualNextSlots_(platform,arranged.length+occupied.size).filter(d=>!occupied.has(d)).slice(0,arranged.length);
-    arranged.forEach((row,i)=>{
-      scm_setField_(queue,row,'Scheduled Date',dates[i]);
-      scm_setField_(queue,row,'Scheduled Time (UK)','10:00');
-      scm_setField_(queue,row,'Publication Status',String(row.item.Approval)==='APPROVED'?'SCHEDULED':'NOT SCHEDULED');
-      scheduled++;
-    });
+    continue;
+   }
+   if(!groups.has(id))groups.set(id,[]);groups.get(id).push(row);
   }
-  return {scheduled};
+  for(const g of groups.values())g.sort((a,b)=>(Number(imgs.get(String(a.item['Opportunity ID']))?.['Image Number'])||999999)-(Number(imgs.get(String(b.item['Opportunity ID']))?.['Image Number'])||999999)||String(a.item['Social Post ID']).localeCompare(String(b.item['Social Post ID'])));
+  const ordered=scm_calendarOrder_(groups,history,received);
+  let cursor=clock<'10:00'?0:1,changed=0;
+  for(const row of ordered){
+   let date='';
+   while(cursor<3650){
+    const day=scm_dateAdd_(today,cursor++),weekday=new Date(day+'T12:00:00Z').getUTCDay();
+    if(SCM_MANUAL.days[platform].includes(weekday)&&!occupied.has(day)){date=day;occupied.add(day);break;}
+   }
+   if(!date)throw Error('Scheduling horizon exceeded for '+platform);
+   const p=row.item;
+   if(scm_validDate_(p['Scheduled Date'])!==date||scm_validTime_(p['Scheduled Time (UK)'])!=='10:00'){
+    plan.push({row,date});changed++;
+   }
+  }
+  summary[platform]={outstanding:ordered.length,changed};
+ }
+ // Calculate all assignments before writing; retain old values for rollback.
+ const written=[];
+ try{
+  for(const x of plan){
+   const p=x.row.item;
+   for(const [key,value] of [['Scheduled Date',x.date],['Scheduled Time (UK)','10:00']]){
+    const old=p[key];if((key==='Scheduled Date'?scm_validDate_(old):scm_validTime_(old))===value)continue;
+    written.push({row:x.row,key,old});scm_setField_(queue,x.row,key,value);
+   }
+  }
+  SpreadsheetApp.flush();
+ }catch(e){for(const x of written.reverse())try{scm_setField_(queue,x.row,x.key,x.old);}catch(ignore){}throw Error('Calendar update failed; inspect dates before retrying: '+String(e.message||e));}
+ const mirror=scm_syncPublishingSchedule();
+ return {scheduled:plan.length,protected:protectedCount,platforms:summary,mirror};
 }
 function scm_manualRefreshViews_() {
   const readySheet=scm_manualTab_(SCM_MANUAL.ready),publishedSheet=scm_manualTab_(SCM_MANUAL.published);
