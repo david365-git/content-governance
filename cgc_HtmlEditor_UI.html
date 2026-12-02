@@ -1,10 +1,40 @@
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 *{box-sizing:border-box}body{margin:0;font:15px Arial,sans-serif;color:#172b40;background:#f4f6f9}header{background:#163b65;color:white;padding:12px 18px}h1{font-size:20px;margin:0 0 5px}button{font:inherit;padding:8px 12px;border:1px solid #8596a8;background:white;color:#173b65;border-radius:4px;cursor:pointer}button.primary{background:#245da8;color:white;border-color:#245da8}button:disabled{opacity:.5}button:focus-visible{outline:3px solid #c48a24}nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px}#panes{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px;height:calc(100vh - 165px);min-height:300px}section{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid #b9c7d5;background:white}h2{font-size:15px;margin:0;padding:9px;background:#e5ebf2}textarea,iframe{flex:1;width:100%;min-height:0;border:0}textarea{padding:10px;resize:none;font:13px monospace;line-height:1.4}#status{padding:4px 12px}dialog{border:1px solid #8596a8;border-radius:8px;max-width:600px}dialog::backdrop{background:#0007}input{font:inherit;padding:8px;width:100%;margin:5px 0} @media(max-width:750px){#panes{grid-template-columns:1fr;height:1000px}}
 </style></head><body><header><h1>Abbey HTML and WYSIWYG Editor</h1><span id="title">Loading CT…</span></header>
-<nav><button id="back">Return to queue / close</button><button data-tag="strong">Bold</button><button data-tag="em">Italic</button><button data-tag="u">Underline</button><button data-tag="h2">H2</button><button data-tag="p">Paragraph</button><button id="bullets">Bullet list</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="copy">Copy HTML</button><button id="find">Find and replace</button><button id="visual">Edit preview text</button><button id="save" class="primary" disabled>Save HTML to CT</button></nav>
+<nav><button id="back">Return to queue / close</button><button data-tag="strong">Bold</button><button data-tag="em">Italic</button><button data-tag="u">Underline</button><button data-tag="h2">H2</button><button data-tag="p">Paragraph</button><button id="bullets">Bullet list</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="copy">Copy HTML</button><button id="paste">Paste HTML</button><button id="find">Find and replace</button><button id="visual">Edit preview text</button><button id="save" class="primary" disabled>Save HTML to CT</button></nav>
 <div id="status" role="status">Loading…</div><div id="panes"><section><h2>HTML source</h2><textarea id="source" spellcheck="false" disabled></textarea></section><section><h2>Rendered article — select Edit preview text to change text</h2><iframe id="preview" sandbox="allow-same-origin" title="Isolated article preview"></iframe></section></div>
 <dialog id="message"><p id="messageText"></p><button id="ok">OK</button></dialog><dialog id="replace"><h2>Find and replace (literal HTML)</h2><label>Find<input id="needle"></label><label>Replace with<input id="replacement"></label><button id="replaceAll">Replace all</button><button id="cancelReplace">Cancel</button></dialog>
 <script>
+
+// Clipboard feedback shared by console workspaces. No success until copy or paste succeeds.
+const cgcClipTimers=new WeakMap();
+let cgcClipToastTimer;
+function cgcClipNotice(message,ok,button){
+ let toast=document.getElementById('cgcClipboardNotice');
+ if(!toast){toast=document.createElement('div');toast.id='cgcClipboardNotice';toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');toast.style.cssText='position:fixed;bottom:18px;right:18px;z-index:2147483647;padding:10px 16px;border-radius:6px;font:600 14px Arial;box-shadow:0 2px 8px #0004;max-width:90%;pointer-events:none';document.body.appendChild(toast);}
+ toast.style.background=ok?'#163b65':'#ffe3a0';toast.style.color=ok?'white':'#382300';toast.textContent=message;toast.hidden=false;clearTimeout(cgcClipToastTimer);cgcClipToastTimer=setTimeout(()=>toast.hidden=true,2400);
+ if(button&&button.tagName==='BUTTON'){
+  const old=cgcClipTimers.get(button);if(old)clearTimeout(old.timer);
+  const original=old?old.original:button.textContent,style=old?old.style:button.getAttribute('style');
+  button.textContent=ok?message:'Copy / paste failed';button.style.background=ok?'#ffe3a0':'#805400';button.style.color=ok?'#382300':'white';
+  const timer=setTimeout(()=>{button.textContent=original;if(style===null)button.removeAttribute('style');else button.setAttribute('style',style);cgcClipTimers.delete(button);},2000);
+  cgcClipTimers.set(button,{timer,original,style});
+ }
+}
+async function cgcCopyText(text,button){
+ if(!String(text||'').trim()){cgcClipNotice('Nothing to copy',false,button);return false;}
+ try{if(!navigator.clipboard||!navigator.clipboard.writeText)throw Error('Clipboard unavailable');await navigator.clipboard.writeText(text);}
+ catch(err){const t=document.createElement('textarea'),active=document.activeElement;t.value=text;t.style.cssText='position:fixed;left:-9999px;top:0';document.body.appendChild(t);t.select();let ok=false;try{ok=document.execCommand('copy');}catch(e){}t.remove();if(active&&active.focus)active.focus();if(!ok){cgcClipNotice('Copy blocked — select text and use Ctrl+C',false,button);return false;}}
+ cgcClipNotice('✓ Copied',true,button);return true;
+}
+async function cgcPasteText(target,button){
+ if(!target||target.disabled||target.readOnly)return;
+ try{if(!navigator.clipboard||!navigator.clipboard.readText)throw Error('Clipboard unavailable');const text=await navigator.clipboard.readText();if(!text){cgcClipNotice('Clipboard is empty',false,button);return;}if(target.disabled||target.readOnly)return;target.focus();target.setRangeText(text,target.selectionStart,target.selectionEnd,'end');target.dispatchEvent(new Event('input',{bubbles:true}));cgcClipNotice('✓ Pasted',true,button);}
+ catch(e){target.focus();cgcClipNotice('Paste blocked — press Ctrl+V',false,button);}
+}
+document.addEventListener('input',ev=>{if(ev.inputType==='insertFromPaste'&&ev.target.matches('textarea,input,[contenteditable]'))cgcClipNotice('✓ Pasted',true);});
+
+
 const postId='<?= postId ?>', sheetDialog=<?= sheetDialog ? 'true' : 'false' ?>;
 const el=id=>document.getElementById(id), src=el('source'), frame=el('preview');let original='',revision='',loaded=false,busy=false,timer,history=[],index=-1,visual=false,renderedSource='',textMap=[];
 function msg(s){el('messageText').textContent=s;el('message').showModal();}
@@ -19,7 +49,7 @@ function selected(){return src.value.slice(src.selectionStart,src.selectionEnd);
 document.querySelectorAll('[data-tag]').forEach(b=>b.onclick=()=>{if(!loaded||busy)return;const t=b.dataset.tag;insert('<'+t+'>'+selected()+'</'+t+'>');});
 el('bullets').onclick=()=>{if(!loaded||busy)return;insert('<ul>\n'+selected().split(/\n/).map(s=>'<li>'+s+'</li>').join('\n')+'\n</ul>');};
 el('undo').onclick=()=>{if(index>0&&!busy){src.value=history[--index];render();state();}};el('redo').onclick=()=>{if(index<history.length-1&&!busy){src.value=history[++index];render();state();}};
-el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(src.value);msg('HTML copied.');}catch(e){src.focus();src.select();msg('Clipboard unavailable. Press Ctrl+C to copy selected HTML.');}};
+el('copy').onclick=()=>cgcCopyText(src.value,el('copy'));el('paste').onclick=()=>{if(loaded&&!busy)cgcPasteText(src,el('paste'));};
 el('find').onclick=()=>el('replace').showModal();el('cancelReplace').onclick=()=>el('replace').close();el('replaceAll').onclick=()=>{if(!loaded||busy)return;const n=el('needle').value;if(!n)return;src.value=src.value.split(n).join(el('replacement').value);changed();el('replace').close();};
 // Visual editing deliberately patches only unique literal text nodes in the original source.
 el('visual').onclick=()=>{if(!loaded||busy)return;if(visual){render();return;}if(renderedSource!==src.value){render();msg('Preview refreshed. Click Edit preview text again.');return;}const d=frame.contentDocument;if(!d||!d.body)return;visual=true;el('visual').textContent='Finish preview text edits';const walker=d.createTreeWalker(d.body,NodeFilter.SHOW_TEXT);let node,nodes=[];while(node=walker.nextNode())nodes.push(node);for(const node of nodes){const old=node.nodeValue;if(!old.trim()||!node.parentElement||node.parentElement.closest('script,style,textarea,button,a,svg,math,select'))continue;const first=src.value.indexOf(old);if(first<0||src.value.indexOf(old,first+old.length)>=0||src.value[first-1]!=='>'||src.value[first+old.length]!=='<')continue;const span=d.createElement('span');span.contentEditable='plaintext-only';span.style.outline='1px dashed #397bc4';span.textContent=old;node.replaceWith(span);span.addEventListener('blur',()=>{const next=span.textContent;if(next===old)return;const at=src.value.indexOf(old);if(at<0||src.value.indexOf(old,at+old.length)>=0||src.value[at-1]!=='>'||src.value[at+old.length]!=='<'){msg('Text is no longer unique. Edit it in HTML source.');render();return;}if(busy)return;const escaped=next.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');src.value=src.value.slice(0,at)+escaped+src.value.slice(at+old.length);remember();render();});}};
