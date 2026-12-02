@@ -4,9 +4,11 @@ const SCM_IMAGE_DEFAULTS = [
   ['FACEBOOK','NO',1200,630,90,'WIDTH','#FFFFFF'],
   ['X','NO',1200,675,90,'WIDTH','#FFFFFF'],
   ['PINTEREST','YES',1000,400,90,'WIDTH','#FFFFFF'],
-  ['INSTAGRAM','YES',1080,566,90,'WIDTH','#FFFFFF']
+  ['INSTAGRAM','YES',1080,566,90,'WIDTH','#FFFFFF'],
+  ['LINKEDIN','YES',1200,627,90,'WIDTH','#FFFFFF']
 ];
 function scm_imageSettings_() {
+  scm_v8PlatformValidation_();
   const book=scm_book_();
   let sheet=book.getSheetByName('Image Settings');
   if(!sheet) {
@@ -102,7 +104,7 @@ function scm_autoPrepareQueuedImages() {
   for(const row of queue.rows) {
     const p=row.item, platform=String(p.Platform||'').toUpperCase();
     if(!settings[platform]||!settings[platform].enabled){disabled++;continue;}
-    if(['PUBLISHED','PUBLISHING'].includes(String(p['Publication Status'])) ||
+    if(['PUBLISHED','PUBLISHING','REVIEW REQUIRED','GBP PENDING'].includes(String(p['Publication Status'])) ||
        ['PAUSED','REJECTED'].includes(String(p.Approval)))continue;
     const source=String(p['Original Image URL']||'').trim();
     const id=String(p['Opportunity ID']||'').trim();

@@ -3,7 +3,7 @@ const SCM_BG_KEY='SCM_BACKGROUND_JOB_V5';
 const SCM_BG_STOP='SCM_BACKGROUND_STOP_V5';
 const SCM_BG_HANDLER='scm_backgroundPreparationTick';
 const SCM_BG_PHASES={
- full:[['Discover article images','discover'],['Select images and create GBP drafts','plan'],['Apply existing checked GBP drafts','gbpApply'],['Review GBP drafts','gbpReview'],['Apply checked GBP drafts','gbpApply'],['Build all five platforms','build'],['Review and apply other social drafts','socialReview'],['Prepare remaining images','images'],['Refresh publishing views','refresh']],
+ full:[['Discover article images','discover'],['Select images and create GBP drafts','plan'],['Apply existing checked GBP drafts','gbpApply'],['Review GBP drafts','gbpReview'],['Apply checked GBP drafts','gbpApply'],['Build all six platforms','build'],['Review and apply other social drafts','socialReview'],['Prepare remaining images','images'],['Refresh publishing views','refresh']],
  recovery:[['Apply existing checked GBP drafts','gbpApply'],['Review GBP drafts','gbpReview'],['Apply checked GBP drafts','gbpApply'],['Review and apply other social drafts','socialReview'],['Prepare remaining images','images'],['Refresh publishing views','refresh']]
 };
 function scm_bgRead_(){

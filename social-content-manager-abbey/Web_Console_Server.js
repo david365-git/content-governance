@@ -43,6 +43,7 @@ function scm_webPost(id) {
     post.canApply=r.Status==='AI REVIEW PASSED'&&r.Decision!=='KEEP'&&String(r['Current Draft'])===post.text&&scm_aiSafeText_(post.suggestion,post.article);
   }
   post.gbpAttempt=post.platform==='GBP'&&!!PropertiesService.getScriptProperties().getProperty(scm_gbpAttemptKey_(id));
+  if(post.platform==='PINTEREST')Object.assign(post,scm_pinPublishingDetails_(id));
   return post;
 }
 function scm_webDownload(id) {
