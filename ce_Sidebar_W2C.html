@@ -409,6 +409,23 @@ function w2cLoadCurrentHtml() {
    BUILD MEDIA ENTRY CONTROLS
 ============================================================ */
 
+function w2cMediaLayout_(type,ratio,width){
+ var t=String(type||'').toLowerCase(),p={ratio:'16:9',width:700};
+ if(/before.*after/.test(t))p={ratio:'16:9',width:900};
+ else if(/diagram|cross.section/.test(t))p={ratio:'3:2',width:900};
+ else if(/comparison|table/.test(t))p={ratio:'4:3',width:1000};
+ else if(/step|process|decision/.test(t))p={ratio:'4:3',width:900};
+ else if(/warning|callout/.test(t))p={ratio:'3:2',width:800};
+ else if(/infographic/.test(t))p={ratio:'4:3',width:1000};
+ var sizes={'16:9':[1600,900],'3:2':[1500,1000],'4:3':[1600,1200],'1:1':[1200,1200],'3:4':[1200,1600],'2:3':[1000,1500]};
+ var photo=/photograph/.test(t)&&!/before.*after/.test(t);
+ if(Object.prototype.hasOwnProperty.call(sizes,String(ratio)))p.ratio=String(ratio);
+ if(photo&&p.ratio==='16:9')p.pixels=[1280,720];else p.pixels=sizes[p.ratio];
+ if(/^(3:4|2:3)$/.test(p.ratio))p.width=700;
+ var w=Number(width);if(Number.isInteger(w)&&w>=300&&w<=1600)p.width=w;
+ return p;
+}
+
 function w2cBuildMediaEntryControls(html) {
 
   var container =
@@ -506,15 +523,10 @@ function w2cBuildMediaEntryControls(html) {
        * Copy-ready generation instruction.
        */
 
-      var generatorPrompt =
-        'Generate a ' +
-        String(
-          mediaType ||
-          'visual'
-        ).toLowerCase() +
-        ' in landscape 16:9 format. ' +
-        mediaBrief;
-
+      var layout=w2cMediaLayout_(mediaType,block.getAttribute('data-w2c-ratio'),block.getAttribute('data-w2c-figure-width'));
+      var isPhoto=/photograph/i.test(mediaType)&&!/before.*after/i.test(mediaType);
+      var generatorPrompt='Generate a '+String(mediaType||'visual').toLowerCase()+' in '+layout.ratio+' format (suggested '+layout.pixels.join(' × ')+' pixels; actual dimensions may differ). '+mediaBrief+
+        (isPhoto?' Preserve authentic project evidence where relevant; never invent actual restoration results.':' Use a clean uncluttered composition, generous but not excessive whitespace, large high-contrast sans-serif labels, well-separated arrows and readable qualifications. Design for article and mobile display; add height or simplify instead of shrinking text. Avoid colour-only distinctions. Do not fabricate project evidence.');
 
       var card =
         document.createElement('div');
@@ -630,11 +642,13 @@ function w2cBuildMediaEntryControls(html) {
           'Copy Generator Prompt' +
         '</button>' +
 
-        '<div style="margin:8px 0;font-size:11px;font-weight:700;">Original image dimensions (pixels)</div>' +
+        '<div style="margin:8px 0;font-size:12px;">Preferred aspect ratio: <strong>'+layout.ratio+'</strong> · Suggested canvas: '+layout.pixels.join(' × ')+' px</div>' +
+        '<label style="display:block;font-size:12px;margin:6px 0;">Maximum figure display width (px) <input type="number" min="300" max="1600" id="w2cFigureWidth_'+imageNumber+'" value="'+layout.width+'" style="width:90px;padding:5px;"></label>' +
+        '<div style="margin:8px 0;font-size:11px;font-weight:700;">Actual image dimensions (pixels — verified independently)</div>' +
         '<div style="display:flex;gap:8px;margin-bottom:5px;">' +
         '<label style="flex:1;font-size:11px;">Width<input type="number" min="1" max="50000" id="w2cWidth_' + imageNumber + '" placeholder="Auto-detect" style="width:100%;box-sizing:border-box;padding:5px;"></label>' +
         '<label style="flex:1;font-size:11px;">Height<input type="number" min="1" max="50000" id="w2cHeight_' + imageNumber + '" placeholder="Auto-detect" style="width:100%;box-sizing:border-box;padding:5px;"></label></div>' +
-        '<div id="w2cDimStatus_' + imageNumber + '" style="font-size:11px;color:#666;margin-bottom:10px;">Suggested 1280 × 720 (not yet verified)</div>' +
+        '<div id="w2cDimStatus_' + imageNumber + '" style="font-size:11px;color:#666;margin-bottom:10px;">Awaiting actual image dimensions</div>' +
         '<div style="margin-bottom:12px;">' +
           '<label for="w2cFile_' + imageNumber + '" ' +
             'style="font-size:11px;font-weight:700;display:block;margin-bottom:5px;">' +
@@ -1125,9 +1139,12 @@ async function w2cBuildUpdatedHtml() {
       figure.className =
         'wp-caption aligncenter';
 
+      var mediaType=w2cExtractPlaceholderField(blockText,'Media type:');
+      var widthField=document.getElementById('w2cFigureWidth_'+imageNumber);
+      var figureWidth=w2cMediaLayout_(mediaType,block.getAttribute('data-w2c-ratio'),widthField?widthField.value:block.getAttribute('data-w2c-figure-width')).width;
       figure.setAttribute(
         'style',
-        'width:700px;max-width:100%;box-sizing:border-box;'
+        'width:'+figureWidth+'px;max-width:100%;box-sizing:border-box;'
       );
 
 
