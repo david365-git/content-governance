@@ -622,7 +622,12 @@ function glb_normalizeImages_(html) {
     if(!opening||imageTags.length!==1||!/<figcaption\b/i.test(figure))return figure;
     var img=imageTags[0],verifiedWidth=Number(attribute(img,'width'));
     var hasVerified=!!(verifiedWidth>0&&verifiedWidth<=30000&&dimensions(attribute(img,'src')));
-    var frameWidth=hasVerified?Math.min(700,verifiedWidth)+'px':'fit-content';
+    // Preserve an explicit, bounded pixel width; never upscale beyond verified source dimensions.
+    var existingStyle=attribute(opening[0],'style');
+    var widthMatch=/(?:^|;)\s*width\s*:\s*(\d+(?:\.\d+)?)px\s*(?:;|$)/i.exec(existingStyle);
+    var preferred=widthMatch?Number(widthMatch[1]):700;
+    if(!Number.isFinite(preferred)||preferred<=0||preferred>1600)preferred=700;
+    var frameWidth=hasVerified?Math.min(preferred,verifiedWidth)+'px':(widthMatch?preferred+'px':'fit-content');
     function mergeStyle(tag,rules) {
       var old=attribute(tag,'style'), parts=old?old.split(';'):[];
       var keep=parts.filter(function(part){
