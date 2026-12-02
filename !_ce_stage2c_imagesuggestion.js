@@ -324,6 +324,8 @@ function buildImageSuggestionPrompt(sourceKey) {
     "- Callout/Warning Graphic\n" +
     "- Step/Process Graphic\n\n" +
 
+    "MEDIA FORMAT AND READABILITY:\n" +
+    "Choose aspect_ratio by visual purpose, not a universal 16:9 canvas. Real and AI photographs generally 16:9 or 3:2; before/after 16:9; diagrams 3:2 or 4:3; comparisons 3:2 or 4:3; process graphics 4:3, square or portrait; warnings 16:9 or 3:2. Use larger high-contrast sans-serif labels, generous but not excessive whitespace, no overlapping labels/arrows, and readable qualifications. Design for mobile and avoid colour-only distinctions. Add height or simplify rather than shrinking text. Keep long explanations in article prose. Never fabricate project evidence. Return aspect_ratio as one of 16:9, 3:2, 4:3, 1:1, 3:4, 2:3. Suggested dimensions are not actual uploaded dimensions.\n\n" +
     "MEDIA SELECTION RULES:\n" +
     "- REAL PHOTOGRAPH: use when the reader needs to recognise a genuine floor condition, defect, treatment stage or result.\n" +
     "- AI PHOTOGRAPH: use only when a realistic illustrative scene is useful and a real project image is unlikely to exist.\n" +
@@ -392,6 +394,7 @@ function buildImageSuggestionPrompt(sourceKey) {
     "    \"existing_media_reference\": \"2\",\n" +
     "    \"slug\": \"descriptive-slug\",\n" +
     "    \"media_type\": \"Diagram/Cross-Section\",\n" +
+    "    \"aspect_ratio\": \"3:2\",\n" +
     "    \"alt\": \"Concise descriptive alt text\",\n" +
     "    \"caption\": \"Useful reader-facing caption\",\n" +
     "    \"purpose\": \"Why this visual improves the section.\",\n" +
@@ -415,6 +418,23 @@ function buildImageSuggestionPrompt(sourceKey) {
    STAGE 2C — SAVE SUGGESTIONS
    Validates pasted JSON and writes it to posts column FK (167).
 ============================================================ */
+/** Deterministic media defaults; suggested dimensions are not intrinsic dimensions. */
+function w2cMediaLayout_(type,ratio,width){
+ var t=String(type||'').toLowerCase(),p={ratio:'16:9',width:700};
+ if(/before.*after/.test(t))p={ratio:'16:9',width:900};
+ else if(/diagram|cross.section/.test(t))p={ratio:'3:2',width:900};
+ else if(/comparison|table/.test(t))p={ratio:'4:3',width:1000};
+ else if(/step|process|decision/.test(t))p={ratio:'4:3',width:900};
+ else if(/warning|callout/.test(t))p={ratio:'3:2',width:800};
+ else if(/infographic/.test(t))p={ratio:'4:3',width:1000};
+ var sizes={'16:9':[1600,900],'3:2':[1500,1000],'4:3':[1600,1200],'1:1':[1200,1200],'3:4':[1200,1600],'2:3':[1000,1500]};
+ var photo=/photograph/.test(t)&&!/before.*after/.test(t);
+ if(Object.prototype.hasOwnProperty.call(sizes,String(ratio)))p.ratio=String(ratio);
+ if(photo&&p.ratio==='16:9')p.pixels=[1280,720];else p.pixels=sizes[p.ratio];
+ if(/^(3:4|2:3)$/.test(p.ratio))p.width=700;
+ var w=Number(width);if(Number.isInteger(w)&&w>=300&&w<=1600)p.width=w;
+ return p;
+}
 function w2cParsePlanningArray_(raw) {
   var cleaned = String(raw || '').trim()
     .replace(/^\x60\x60\x60json\s*/i, '').replace(/^\x60\x60\x60\s*/, '')
@@ -435,6 +455,8 @@ function w2cParsePlanningArray_(raw) {
     }
     if (Object.prototype.hasOwnProperty.call(slugs, item.slug)) throw new Error('Duplicate W2C slug: ' + item.slug);
     slugs[item.slug] = true;
+    var layout=w2cMediaLayout_(item.media_type,item.aspect_ratio);
+    item.aspect_ratio=layout.ratio;item.suggested_width=layout.pixels[0];item.suggested_height=layout.pixels[1];item.figure_width=layout.width;
   });
   return items;
 }
@@ -999,6 +1021,7 @@ function reconcileImageSuggestions(sourceKey) {
       actionLabel = "PROPOSED NEW MEDIA";
     }
 
+    var layout=w2cMediaLayout_(s.media_type,s.aspect_ratio,s.figure_width);
     var mediaType  = escapeHtml(s.media_type);
     var alt        = escapeHtml(s.alt);
     var caption    = escapeHtml(s.caption);
@@ -1009,6 +1032,10 @@ function reconcileImageSuggestions(sourceKey) {
     var placeholder =
       '\n<div class="w2c-media-placeholder" ' +
       'data-w2c-slug="' + slug + '" ' +
+      'data-w2c-ratio="' + layout.ratio + '" ' +
+      'data-w2c-suggested-width="' + layout.pixels[0] + '" ' +
+      'data-w2c-suggested-height="' + layout.pixels[1] + '" ' +
+      'data-w2c-figure-width="' + layout.width + '" ' +
       'data-w2c-action="' + escapeHtml(action) + '" ' +
       'data-w2c-existing-media="' + escapeHtml(existingRef) + '" ' +
       'style="' +
