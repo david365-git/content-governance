@@ -14,37 +14,43 @@ function scm_linkedinPostRequest_(method,urn,body){
  return {http:res.getResponseCode(),ref,data};
 }
 function scm_linkedinTestLog_(p,status,detail,ref,url){
- scm_append_(SCM.log,{'Event ID':scm_id_('EVT'),'Social Post ID':p['Social Post ID'],'Article Post ID':p['Article Post ID'],'Image Opportunity ID':p['Opportunity ID'],'Platform':'LINKEDIN','Action':'LINKEDIN API PUBLICATION TEST','Attempt UTC':scm_now_(),'Result':status,'Platform Post ID':ref||'','Published URL':url||'','Details':detail,'Request Fingerprint':p['Social Post ID']+'|LINKEDIN API'});
+ scm_append_(SCM.log,{'Event ID':scm_id_('EVT'),'Social Post ID':p['Social Post ID'],'Article Post ID':p['Article Post ID'],'Image Opportunity ID':p['Opportunity ID'],'Platform':'LINKEDIN','Action':'LINKEDIN API PUBLICATION','Attempt UTC':scm_now_(),'Result':status,'Platform Post ID':ref||'','Published URL':url||'','Details':detail,'Request Fingerprint':p['Social Post ID']+'|LINKEDIN API'});
 }
-function scm_testLinkedInLivePublication(){
+function scm_testLinkedInLivePublication(){return scm_linkedinPublish_('LI-22838-01',null,true,true);}
+function scm_linkedinPublish_(id,expected,allowSend,test){
  scm_checkSetup();scm_bgAssertIdle_();
  const lock=LockService.getScriptLock();if(!lock.tryLock(1500))throw Error('Queue busy.');
  try{
   scm_bgAssertIdle_();
-  const id='LI-22838-01',props=PropertiesService.getScriptProperties(),key=scm_linkedinAttemptKey_(id);
+  if(!/^LI-\d+-\d+$/.test(String(id)))throw Error('Invalid LinkedIn post ID.');
+  const props=PropertiesService.getScriptProperties(),key=scm_linkedinAttemptKey_(id);
   if(props.getProperty('SCM_LINKEDIN_ORGANIZATION_ID')!=='5167969')throw Error('Unexpected organisation.');
   const queue=scm_rows_(SCM.queue),rows=queue.rows.filter(r=>String(r.item['Social Post ID'])===id);
   if(rows.length!==1||rows[0].item.Platform!=='LINKEDIN')throw Error('Unique test post required.');
   const row=rows[0],p=row.item,put=(k,v)=>scm_setField_(queue,row,k,v);
-  const output=x=>{console.log(JSON.stringify(x,null,2));return x;};
+  const output=x=>{if(test)console.log(JSON.stringify(x,null,2));return x;};
   let attempt=JSON.parse(props.getProperty(key)||'null');
   if(p['Publication Status']==='PUBLISHED')return output({status:'ALREADY PUBLISHED',postId:id,url:String(p['Platform Post ID']||'')});
   if(attempt&&!attempt.ref)return output({status:'REVIEW REQUIRED',postId:id,message:'Previous attempt lacks a confirmed reference. Inspect LinkedIn manually. No second POST sent.'});
   const renewal=scm_linkedinRenewToken_(false);
   if(!['CURRENT TOKEN VALID','TOKEN RENEWED'].includes(renewal.status))throw Error('Authentication renewal failed.');
   if(!attempt){
+   if(!allowSend)throw Error('No publication attempt exists. Nothing sent.');
+   if(expected&&(String(p['Draft Text']||'')!==expected.text||String(p['Prepared JPG URL']||'')!==expected.image||String(p['Article URL']||'')!==expected.article))throw Error('Post changed. Reload before publishing.');
    if(!scm_manualCanRecord_(p)||p['Platform Post ID']||p['Published UTC'])throw Error('Test post not eligible.');
    const text=String(p['Draft Text']||'').trim(),url=String(p['Article URL']||''),image=String(p['Prepared JPG URL']||'');
    const reviews=scm_reviewRows_().rows.filter(r=>String(r.item['Social Post ID'])===id);
    const suffix='\n\n'+url;
    if(reviews.length!==1||reviews[0].item.Status!=='APPLIED'||String(reviews[0].item['Suggested Draft']||'').trim()!==text||!text.endsWith(suffix)||!scm_socialValid_('LINKEDIN',text.slice(0,-suffix.length),'',url))throw Error('Current wording must match the quality review and LinkedIn validation.');
-   const asset=JSON.parse(props.getProperty('SCM_LINKEDIN_IMAGE_TEST')||'null');
-   if(!asset||asset.postId!==id||asset.url!==image||asset.image!=='urn:li:image:D4E10AQHVGVCbbWhQRg'||scm_linkedinImageStatus_(asset).status!=='AVAILABLE')throw Error('Verified image no longer matches the test post.');
+   const asset=test?JSON.parse(props.getProperty('SCM_LINKEDIN_IMAGE_TEST')||'null'):scm_linkedinPrepareAsset_(id,image);
+   if(!asset||asset.postId!==id||asset.url!==image)throw Error('Image identity mismatch. Nothing published.');
+   const imageStatus=scm_linkedinImageStatus_(asset).status;
+   if(imageStatus!=='AVAILABLE')return output({postId:id,status:'IMAGE NOT READY',message:'LinkedIn image status: '+imageStatus+'. No post created. If processing, click Publish again later to check the existing image.'});
    const body={author:'urn:li:organization:5167969',commentary:text,visibility:'PUBLIC',distribution:{feedDistribution:'MAIN_FEED',targetEntities:[],thirdPartyDistributionChannels:[]},content:{media:{id:asset.image}},lifecycleState:'PUBLISHED',isReshareDisabledByAuthor:false};
    attempt={state:'SENDING',at:scm_now_(),image:asset.image,textFingerprint:scm_socialFingerprint_(text)};
    props.setProperty(key,JSON.stringify(attempt));
    put('Publication Status','PUBLISHING');put('Last Error','');SpreadsheetApp.flush();
-   scm_linkedinTestLog_(p,'ATTEMPT','Explicit operator-run live test.');
+   scm_linkedinTestLog_(p,'ATTEMPT','Explicit operator-requested publication.');
    try{
     const response=scm_linkedinPostRequest_('post','',body);
     if(response.http!==201||!/^urn:li:(share|ugcPost):\d+$/.test(response.ref))throw Error('LinkedIn creation not confirmed: HTTP '+response.http);
@@ -59,9 +65,9 @@ function scm_testLinkedInLivePublication(){
   }
   const remote=scm_linkedinPostRequest_('get',attempt.ref);
   const d=remote.data;
-  if(remote.http!==200||d.id!==attempt.ref||d.author!=='urn:li:organization:5167969'||d.content?.media?.id!==attempt.image||d.lifecycleState!=='PUBLISHED'){
+  if(remote.http!==200||d.id!==attempt.ref||d.author!=='urn:li:organization:5167969'||d.content?.media?.id!==attempt.image||d.lifecycleState!=='PUBLISHED'||(typeof d.commentary==='string'&&scm_socialFingerprint_(d.commentary.trim())!==attempt.textFingerprint)){
    put('Publication Status','PUBLISHING');put('Last Error','LinkedIn accepted the request; verification pending. Rerun only to check status.');SpreadsheetApp.flush();
-   return output({postId:id,status:'PUBLISHING',ref:attempt.ref,verificationHttp:remote.http,lifecycleState:String(d.lifecycleState||'UNKNOWN')});
+   return output({postId:id,status:'PUBLISHING',ref:attempt.ref,verificationHttp:remote.http,lifecycleState:String(d.lifecycleState||'UNKNOWN'),message:'LinkedIn accepted the request; verification pending. Use Check LinkedIn publication status. Do not resend.'});
   }
   const url='https://www.linkedin.com/feed/update/'+attempt.ref+'/';
   if(queue.rows.some(r=>r!==row&&String(r.item['Platform Post ID'])===url))throw Error('Publication already recorded on another row.');
@@ -69,6 +75,6 @@ function scm_testLinkedInLivePublication(){
   put('Platform Post ID',url);put('Published UTC',Number(d.publishedAt)>0?new Date(Number(d.publishedAt)).toISOString():scm_now_());put('Last Error','');put('Publication Status','PUBLISHED');SpreadsheetApp.flush();
   scm_linkedinTestLog_(p,'PUBLISHED','LinkedIn GET verified author, image and published lifecycle.',attempt.ref,url);
   scm_manualRefreshViews_();scm_syncPublishingSchedule();
-  return output({postId:id,status:'PUBLISHED',createHttp:attempt.createHttp,verificationHttp:remote.http,ref:attempt.ref,url});
+  return output({postId:id,status:'PUBLISHED',createHttp:attempt.createHttp,verificationHttp:remote.http,ref:attempt.ref,url,message:'LinkedIn confirms the company-page post is published.'});
  }finally{lock.releaseLock();}
 }

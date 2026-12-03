@@ -1,7 +1,7 @@
 /** Manual social publishing: GBP, Facebook, X, Pinterest. Never sends a post to a platform. */
 const SCM_MANUAL = Object.freeze({
   ready:'Ready to Publish', published:'Published Posts',
-  destinations:{GBP:'https://business.google.com/',FACEBOOK:'https://www.facebook.com/',X:'https://x.com/home',PINTEREST:'https://www.pinterest.com/pin-creation-tool/',INSTAGRAM:'https://www.instagram.com/',LINKEDIN:'https://www.linkedin.com/feed/'},
+  destinations:{GBP:'https://business.google.com/',FACEBOOK:'https://www.facebook.com/',X:'https://x.com/home',PINTEREST:'https://www.pinterest.com/pin-creation-tool/',INSTAGRAM:'https://www.instagram.com/',LINKEDIN:'https://www.linkedin.com/company/5167969/admin/dashboard/'},
   days:{GBP:[1,4],FACEBOOK:[2,5],X:[1,3,6],PINTEREST:[3,6],INSTAGRAM:[2,6],LINKEDIN:[2,4]},
   headers:['Scheduled Date','Platform','Article','Image','Social Post ID','Post Wording','Prepared JPG URL','Article URL','Login URL','Status','Article Post ID','Opportunity ID','Published UTC','Published Post URL','Pinterest Board','Pinterest Pin Title']
 });
@@ -111,6 +111,7 @@ function scm_manualReschedule_(onlyPlatform){
   const v=r.item['Received UTC'];return [String(r.item['Article Post ID']),v instanceof Date?v.toISOString():String(v||'')];
  }));
  const now=new Date(),today=Utilities.formatDate(now,'Europe/London','yyyy-MM-dd'),clock=Utilities.formatDate(now,'Europe/London','HH:mm');
+ const days=scm_publicationDays_(props);
  const plan=[],summary={},ids=new Set();let protectedCount=0;
  for(const row of queue.rows){const id=String(row.item['Social Post ID']||'');if(!id)continue;if(ids.has(id))throw Error('Duplicate post ID: '+id);ids.add(id);}
  for(const platform of Object.keys(SCM_MANUAL.days)){
@@ -124,7 +125,7 @@ function scm_manualReschedule_(onlyPlatform){
     if(p['Published UTC']){
      const v=new Date(p['Published UTC']),actual=isNaN(v.valueOf())?d:Utilities.formatDate(v,'Europe/London','yyyy-MM-dd');
      if(actual){occupied.add(actual);if(actual>(history.get(id)||''))history.set(id,actual);}
-    }else if(p['Publication Status']==='PUBLISHED'||p['Platform Post ID']||props['SCM_GBP_ATTEMPT_'+String(p['Social Post ID'])]){
+    }else if(p['Publication Status']==='PUBLISHED'||p['Platform Post ID']||props['SCM_GBP_ATTEMPT_'+String(p['Social Post ID'])]||props['SCM_LINKEDIN_ATTEMPT_'+String(p['Social Post ID'])]){
      // A pending submission is treated as a prior exposure for ordering, not as a confirmed live publication.
      const actual=d||today;if(actual>(history.get(id)||''))history.set(id,actual);
     }
@@ -139,7 +140,7 @@ function scm_manualReschedule_(onlyPlatform){
    let date='';
    while(cursor<3650){
     const day=scm_dateAdd_(today,cursor++),weekday=new Date(day+'T12:00:00Z').getUTCDay();
-    if(SCM_MANUAL.days[platform].includes(weekday)&&!occupied.has(day)){date=day;occupied.add(day);break;}
+    if(days[platform].includes(weekday)&&!occupied.has(day)){date=day;occupied.add(day);break;}
    }
    if(!date)throw Error('Scheduling horizon exceeded for '+platform);
    const p=row.item;
