@@ -65,16 +65,56 @@ function scm_linkedinPublish_(id,expected,allowSend,test){
   }
   const remote=scm_linkedinPostRequest_('get',attempt.ref);
   const d=remote.data;
-  if(remote.http!==200||d.id!==attempt.ref||d.author!=='urn:li:organization:5167969'||d.content?.media?.id!==attempt.image||d.lifecycleState!=='PUBLISHED'||(typeof d.commentary==='string'&&scm_socialFingerprint_(d.commentary.trim())!==attempt.textFingerprint)){
-   put('Publication Status','PUBLISHING');put('Last Error','LinkedIn accepted the request; verification pending. Rerun only to check status.');SpreadsheetApp.flush();
-   return output({postId:id,status:'PUBLISHING',ref:attempt.ref,verificationHttp:remote.http,lifecycleState:String(d.lifecycleState||'UNKNOWN'),message:'LinkedIn accepted the request; verification pending. Use Check LinkedIn publication status. Do not resend.'});
+  const identityOK=remote.http===200&&d.id===attempt.ref&&d.author==='urn:li:organization:5167969'&&d.content?.media?.id===attempt.image&&d.lifecycleState==='PUBLISHED';
+  const commentary=identityOK?scm_linkedinVerifyCommentary_(attempt,p,d.commentary):{ok:false,mode:'IDENTITY OR LIFECYCLE NOT VERIFIED'};
+  if(!identityOK||!commentary.ok){
+   put('Publication Status','PUBLISHING');put('Last Error','LinkedIn verification pending: '+commentary.mode+'. Do not resend.');SpreadsheetApp.flush();
+   return output({postId:id,status:'PUBLISHING',ref:attempt.ref,verificationHttp:remote.http,lifecycleState:String(d.lifecycleState||'UNKNOWN'),message:'LinkedIn verification pending: '+commentary.mode+'. Use Check LinkedIn publication status. Do not resend.'});
   }
   const url='https://www.linkedin.com/feed/update/'+attempt.ref+'/';
   if(queue.rows.some(r=>r!==row&&String(r.item['Platform Post ID'])===url))throw Error('Publication already recorded on another row.');
-  attempt.state='VERIFIED';props.setProperty(key,JSON.stringify(attempt));
+  attempt.state='VERIFIED';attempt.commentaryVerification=commentary.mode;props.setProperty(key,JSON.stringify(attempt));
   put('Platform Post ID',url);put('Published UTC',Number(d.publishedAt)>0?new Date(Number(d.publishedAt)).toISOString():scm_now_());put('Last Error','');put('Publication Status','PUBLISHED');SpreadsheetApp.flush();
-  scm_linkedinTestLog_(p,'PUBLISHED','LinkedIn GET verified author, image and published lifecycle.',attempt.ref,url);
+  scm_linkedinTestLog_(p,'PUBLISHED','LinkedIn GET verified author, image and published lifecycle. Commentary: '+commentary.mode,attempt.ref,url);
   scm_manualRefreshViews_();scm_syncPublishingSchedule();
-  return output({postId:id,status:'PUBLISHED',createHttp:attempt.createHttp,verificationHttp:remote.http,ref:attempt.ref,url,message:'LinkedIn confirms the company-page post is published.'});
+  return output({postId:id,status:'PUBLISHED',createHttp:attempt.createHttp,verificationHttp:remote.http,ref:attempt.ref,url,commentaryVerification:commentary.mode,message:'LinkedIn confirms the company-page post is published.'+(commentary.destinationVerified===false?' LinkedIn shortened the article link; its destination could not be independently verified. Check the article link on LinkedIn.':'')});
  }finally{lock.releaseLock();}
 }
+
+/** Accept only exact copy or LinkedIn's terminal short-link substitution.
+ * Independently resolve the short link without credentials, following only lnkd.in redirects.
+ * Never fetch the destination article; compare its URL to the original submitted URL.
+ */
+function scm_linkedinShortDestinationMatches_(shortUrl,expected){
+ const validShort=u=>/^https:\/\/lnkd\.in\/[A-Za-z0-9_-]+$/.test(u);
+ const canonical=u=>String(u).replace(/\/$/,'');
+ let next=shortUrl;
+ for(let hop=0;hop<4;hop++){
+  if(!validShort(next))return false;
+  let response;try{response=UrlFetchApp.fetch(next,{method:'get',followRedirects:false,muteHttpExceptions:true});}catch(e){return false;}
+  if(![301,302,303,307,308].includes(response.getResponseCode()))return false;
+  const headers=response.getAllHeaders(),key=Object.keys(headers).find(k=>k.toLowerCase()==='location');
+  if(!key||Array.isArray(headers[key]))return false;
+  next=String(headers[key]);
+  if(canonical(next)===canonical(expected))return true;
+ }
+ return false;
+}
+function scm_linkedinVerifyCommentary_(attempt,p,returned){
+ if(typeof returned!=='string')return {ok:false,mode:'MISSING COMMENTARY'};
+ const remote=returned.trim();
+ if(scm_socialFingerprint_(remote)===attempt.textFingerprint)return {ok:true,mode:'EXACT'};
+ const local=String(p['Draft Text']||'').trim(),url=String(p['Article URL']||'');
+ if(scm_socialFingerprint_(local)!==attempt.textFingerprint||!/^https:\/\/www\.abbeyfloorcare\.co\.uk\/[^\s?#]+$/.test(url)||!local.endsWith('\n\n'+url))return {ok:false,mode:'LOCAL COPY CHANGED'};
+ const prefix=local.slice(0,-url.length);
+ if(!remote.startsWith(prefix))return {ok:false,mode:'BODY DIFFERS'};
+ const shortUrl=remote.slice(prefix.length);
+ if(!/^https:\/\/lnkd\.in\/[A-Za-z0-9_-]+$/.test(shortUrl))return {ok:false,mode:'UNEXPECTED LINK'};
+ // This is an authenticated GET of the exact post returned by the create request.
+ // If LinkedIn serves an interstitial rather than a redirect, record publication
+ // identity as verified but explicitly distinguish the unverified destination.
+ const resolved=scm_linkedinShortDestinationMatches_(shortUrl,url);
+ return {ok:true,mode:resolved?'SHORT LINK DESTINATION VERIFIED':'LINKEDIN SHORT LINK — DESTINATION NOT INDEPENDENTLY VERIFIED',shortUrl,destinationVerified:resolved};
+}
+
+function scm_reconcileMatlockLinkedIn(){return scm_linkedinPublish_('LI-22055-01',null,false,true);}
