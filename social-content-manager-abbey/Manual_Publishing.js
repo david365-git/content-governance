@@ -87,7 +87,7 @@ function scm_calendarProtected_(p,props){
  const id=String(p['Social Post ID']||'');
  return !id||!['NOT SCHEDULED','SCHEDULED'].includes(String(p['Publication Status']))||
  !['DRAFT','APPROVED'].includes(String(p.Approval))||!!p['Platform Post ID']||!!p['Published UTC']||
- !!props[scm_calendarLockKey_(id)]||!!props['SCM_GBP_ATTEMPT_'+id];
+ !!props[scm_calendarLockKey_(id)]||!!props['SCM_GBP_ATTEMPT_'+id]||!!props['SCM_LINKEDIN_ATTEMPT_'+id];
 }
 /** Pure planning function; virtual dates rotate articles after first exposure. */
 function scm_calendarOrder_(groups,history,received){
@@ -284,7 +284,7 @@ function scm_manualFilename_(p){
   return (/^\d+$/.test(id)?id+'-':'')+name+'-'+String(p.Platform||'social').toLowerCase()+'.jpg';
 }
 function scm_manualCanRecord_(p){
- return !(p.Platform==='GBP'&&PropertiesService.getScriptProperties().getProperty(scm_gbpAttemptKey_(p['Social Post ID'])))&&['DRAFT','APPROVED'].includes(String(p.Approval))&&
+ return !(p.Platform==='LINKEDIN'&&PropertiesService.getScriptProperties().getProperty(scm_linkedinAttemptKey_(p['Social Post ID'])))&&!(p.Platform==='GBP'&&PropertiesService.getScriptProperties().getProperty(scm_gbpAttemptKey_(p['Social Post ID'])))&&['DRAFT','APPROVED'].includes(String(p.Approval))&&
  ['NOT SCHEDULED','SCHEDULED'].includes(String(p['Publication Status']))&&
  /^https:\/\/www\.abbeyfloorcare\.co\.uk\/wp-content\/uploads\/abbey-social-temp\/social-[a-f0-9]{64}\.jpg$/i.test(String(p['Prepared JPG URL']||''));
 }
