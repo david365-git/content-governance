@@ -1,4 +1,4 @@
-/** Pinterest OAuth, isolated from test credentials. No publication or triggers. */
+/** Pinterest OAuth, isolated from test credentials. No publication; optional explicit authentication trigger. */
 const SCM_PIN_OAUTH_SCOPES=['user_accounts:read','boards:read','pins:read','pins:write'];
 function scm_pinterestRedirect_(){return 'https://script.google.com/macros/d/'+ScriptApp.getScriptId()+'/usercallback';}
 function scm_startPinterestOAuth(){
@@ -60,13 +60,74 @@ function scm_checkPinterestOAuth(){
  console.log(JSON.stringify(result,null,2));return result;
 }
 function scm_renewPinterestOAuth(){
- scm_webGuard_();
- const lock=LockService.getScriptLock();if(!lock.tryLock(5000))throw Error('Connection busy.');
+ scm_webGuard_();return scm_pinterestAuthMaintenance_(true);
+}
+
+/** Daily authentication maintenance only. Installed explicitly by the operator. */
+const SCM_PINTEREST_MAINT_HANDLER='scm_dailyPinterestAuthentication';
+const SCM_PINTEREST_MAINT_STATUS='SCM_PINTEREST_AUTH_MAINTENANCE';
+const SCM_PINTEREST_MAINT_MARGIN=7*24*60*60*1000;
+function scm_pinterestAuthMaintenance_(force){
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(5000)){console.log('Pinterest authentication check deferred: script busy.');return {status:'DEFERRED — BUSY',publicationRequestsSent:0};}
+ const p=PropertiesService.getScriptProperties();
+ let renewed=false;
  try{
-  const c=JSON.parse(PropertiesService.getScriptProperties().getProperty('SCM_PINTEREST_OAUTH_CREDENTIALS')||'null');
-  if(!c)throw Error('OAuth not connected.');
-  const d=scm_pinterestOAuthExchange_({grant_type:'refresh_token',refresh_token:c.refreshToken,continuous_refresh:'true'});
-  scm_pinterestOAuthSave_(d);
-  return scm_checkPinterestOAuth();
+  let c=JSON.parse(p.getProperty('SCM_PINTEREST_OAUTH_CREDENTIALS')||'null');
+  if(!c||c.username!=='abbeyfloorcare1'||!c.accessToken||!c.refreshToken||!Number.isFinite(Number(c.expires)))throw Error('Pinterest OAuth not connected.');
+  const now=Date.now();
+  if(c.refreshExpires&&Number(c.refreshExpires)<=now)throw Error('Pinterest refresh token expired. Authorise again.');
+  if(force||Number(c.expires)-now<=SCM_PINTEREST_MAINT_MARGIN||(c.refreshExpires&&Number(c.refreshExpires)-now<=SCM_PINTEREST_MAINT_MARGIN)){
+   const d=scm_pinterestOAuthExchange_({grant_type:'refresh_token',refresh_token:c.refreshToken,continuous_refresh:'true'});
+   // A successful refresh may rotate the refresh token. Preserve it before any
+   // further network requests so a transient verification failure cannot lose it.
+   if(!d.scope)d.scope=c.scope;
+   scm_pinterestOAuthSave_(d);
+   c=JSON.parse(p.getProperty('SCM_PINTEREST_OAUTH_CREDENTIALS'));
+   renewed=true;
+  }
+  const username=scm_pinterestOAuthAccount_(c.accessToken);
+  const result={status:renewed?'TOKEN RENEWED':'CURRENT TOKEN VALID',username,checkedAt:new Date().toISOString(),accessExpires:new Date(c.expires).toISOString(),refreshExpires:c.refreshExpires?new Date(c.refreshExpires).toISOString():null,scope:c.scope,publicationRequestsSent:0};
+  p.setProperty(SCM_PINTEREST_MAINT_STATUS,JSON.stringify(result));
+  console.log(JSON.stringify(result,null,2));return result;
+ }catch(e){
+  // Keep credentials out of persisted errors and execution logs.
+  const detail=String(e.message||'');
+  const known=/^(Pinterest OAuth not connected\.|Pinterest refresh token expired\. Authorise again\.|Pinterest app credentials missing\.|Pinterest token exchange network failure\.|Pinterest token exchange HTTP \d+\.|Invalid token response\.|Incomplete OAuth token response\.|Pinterest account verification network failure\.|Pinterest account verification HTTP \d+\.|Invalid account response\.|Unexpected Pinterest account\. No credentials installed\.|Required Pinterest permissions missing\.)$/;
+  const message=known.test(detail)?detail:'Pinterest authentication maintenance failed.';
+  p.setProperty(SCM_PINTEREST_MAINT_STATUS,JSON.stringify({status:'AUTHENTICATION NEEDS ATTENTION',checkedAt:new Date().toISOString(),message,renewed,publicationRequestsSent:0}));
+  throw Error(message);
  }finally{lock.releaseLock();}
+}
+function scm_dailyPinterestAuthentication(){
+ // Installable time trigger executes as its creator; no active browser session
+ // is required. It only accesses the previously verified account.
+ return scm_pinterestAuthMaintenance_(false);
+}
+function scm_enablePinterestAutoRenewal(){
+ scm_webGuard_();
+ const result=scm_pinterestAuthMaintenance_(false);
+ if(!['CURRENT TOKEN VALID','TOKEN RENEWED'].includes(result.status))throw Error('Authentication check not completed. Run again when idle.');
+ const lock=LockService.getScriptLock();if(!lock.tryLock(5000))throw Error('Script busy.');
+ try{
+  const existing=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()===SCM_PINTEREST_MAINT_HANDLER);
+  if(!existing.length)ScriptApp.newTrigger(SCM_PINTEREST_MAINT_HANDLER).timeBased().everyDays(1).atHour(7).inTimezone('Europe/London').create();
+  else existing.slice(1).forEach(t=>ScriptApp.deleteTrigger(t));
+  const output={status:'AUTOMATIC RENEWAL ENABLED',dailyTriggers:ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()===SCM_PINTEREST_MAINT_HANDLER).length,checkWindowUK:'07:00–08:00 approximately',renewalThresholdDays:7,lastCheck:result,publicationRequestsSent:0};
+  console.log(JSON.stringify(output,null,2));return output;
+ }finally{lock.releaseLock();}
+}
+function scm_disablePinterestAutoRenewal(){
+ scm_webGuard_();
+ const lock=LockService.getScriptLock();if(!lock.tryLock(5000))throw Error('Script busy.');
+ try{
+  ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()===SCM_PINTEREST_MAINT_HANDLER).forEach(t=>ScriptApp.deleteTrigger(t));
+  const result={status:'AUTOMATIC RENEWAL DISABLED',publicationRequestsSent:0};console.log(JSON.stringify(result));return result;
+ }finally{lock.releaseLock();}
+}
+function scm_pinterestRenewalStatus(){
+ scm_webGuard_();
+ const p=PropertiesService.getScriptProperties();
+ const result={automaticRenewalEnabled:ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()===SCM_PINTEREST_MAINT_HANDLER),lastCheck:JSON.parse(p.getProperty(SCM_PINTEREST_MAINT_STATUS)||'null'),publicationRequestsSent:0};
+ console.log(JSON.stringify(result,null,2));return result;
 }
