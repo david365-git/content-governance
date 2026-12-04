@@ -1,7 +1,7 @@
 /** Pinterest OAuth, isolated from test credentials. No publication; optional explicit authentication trigger. */
 const SCM_PIN_OAUTH_SCOPES=['user_accounts:read','boards:read','pins:read','pins:write'];
 function scm_pinterestRedirect_(){return 'https://script.google.com/macros/d/'+ScriptApp.getScriptId()+'/usercallback';}
-function scm_startPinterestOAuth(){
+function scm_pinterestStartUrl_(){
  scm_webGuard_();
  const p=PropertiesService.getScriptProperties();
  if(p.getProperty('SCM_PINTEREST_APP_ID')!=='1646041'||!p.getProperty('SCM_PINTEREST_APP_SECRET'))throw Error('Pinterest app credentials missing.');
@@ -10,8 +10,14 @@ function scm_startPinterestOAuth(){
  p.setProperty('SCM_PINTEREST_OAUTH_PENDING',JSON.stringify({nonce,owner,expires:Date.now()+1800000}));
  const params={response_type:'code',client_id:'1646041',redirect_uri:scm_pinterestRedirect_(),scope:SCM_PIN_OAUTH_SCOPES.join(','),state};
  const url='https://www.pinterest.com/oauth/?'+Object.keys(params).map(k=>encodeURIComponent(k)+'='+encodeURIComponent(params[k])).join('&');
+ return url;
+}
+function scm_startPinterestOAuth(){
+ const url=scm_pinterestStartUrl_();
  console.log('Open this private authorisation link in your Abbey Pinterest browser session. Do not share it:\n'+url);
  return {status:'AUTHORISATION REQUIRED'};
+}
+function scm_webPinterestAuthorize(){return {url:scm_pinterestStartUrl_()};
 }
 function scm_pinterestOAuthExchange_(payload){
  const p=PropertiesService.getScriptProperties(),id=p.getProperty('SCM_PINTEREST_APP_ID'),secret=p.getProperty('SCM_PINTEREST_APP_SECRET');
