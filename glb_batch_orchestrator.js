@@ -612,7 +612,9 @@ function glb_prepareArticleFigures_(html, warnings) {
     if(imgs.length!==1||!articleImage(imgs[0]))continue;
     var im=imgs[0],unit=im;
     if(im.parent.name==='a'&&onlyChild(im.parent,im))unit=im.parent;
-    if(im.parent.name==='figure'||unit.end>bodyEnd||source.slice(bodyStart,unit.start).trim())continue;
+    var withinFigure=false;
+    for(var a=im.parent;a&&a!==root;a=a.parent)if(a.name==='figure')withinFigure=true;
+    if(withinFigure||unit.end>bodyEnd||source.slice(bodyStart,unit.start).trim())continue;
     var cap=source.slice(unit.end,bodyEnd).trim();
     if(/<(?!\/?(?:em|strong|b|i|span|a|br)\b)/i.test(cap))continue;
     // Shortcodes inside a paragraph need the surrounding paragraph removed
@@ -627,7 +629,16 @@ function glb_prepareArticleFigures_(html, warnings) {
   nodes.forEach(function(n){
     if(!articleImage(n)||insideEdit(n)||shortcodes.some(function(x){return n.start>=x.start&&n.end<=x.end;}))return;
     // Existing figures are kept and normalized separately, without nesting.
-    for(var p=n.parent;p&&p!==root;p=p.parent)if(p.name==='figure')return;
+    for(var p=n.parent;p&&p!==root;p=p.parent)if(p.name==='figure'){
+      // Add a missing caption only to a simple one-image figure and only from
+      // the existing alt description. Preserve any existing caption verbatim.
+      var contents=source.slice(p.openEnd,p.closeStart),cap=imageCaption(n);
+      if(p.closeStart!==undefined&&cap&&!/<figcaption\b/i.test(contents)&&
+        (contents.match(/<img\b/gi)||[]).length===1&&
+        (onlyChild(p,n)||(n.parent.name==='a'&&onlyChild(n.parent,n)&&onlyChild(p,n.parent))))
+        edits.push({start:p.closeStart,end:p.closeStart,text:captionMarkup(cap)});
+      return;
+    }
     var unit=n;
     if(unit.parent.name==='a'){
       if(!onlyChild(unit.parent,unit))return;
