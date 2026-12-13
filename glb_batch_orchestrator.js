@@ -545,13 +545,120 @@ function glb_buildSolPrompt_(a){
  if(prompt.length>170000)throw Error('Prompt too large; stopped without truncating');
  return {prompt:prompt,media:a.type==='Case Study'?JSON.parse(String(glb_posts_().getRange(a.row,207).getDisplayValue()||'{}')):null};
 }
+/**
+ * Convert standalone Abbey article images and legacy WP caption shortcodes into
+ * the W2C figure format. Preserve original image/link markup and captions.
+ * Only infer a caption from already supplied, descriptive alt text.
+ * Do not split inline prose or touch author, affiliate, or complex media blocks.
+ */
+function glb_prepareArticleFigures_(html, warnings) {
+  var source=String(html||''), edits=[], nodes=[], stack=[];
+  var root={name:'',children:[],start:0,end:source.length,openEnd:0,closeStart:source.length};
+  stack.push(root);
+  var voids=/^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
+  var tokens=/<!--[\s\S]*?-->|<(?:script|style|textarea)\b[^>]*>[\s\S]*?<\/(?:script|style|textarea)\s*>|<\/?[a-z][\w:-]*(?:\s+(?:"[^"]*"|'[^']*'|[^'">])*)?\s*\/?>/gi;
+  function attr(tag,name) {
+    var m=new RegExp('\\s'+name+'\\s*=\\s*(?:"([^"]*)"|\\x27([^\\x27]*)\\x27|([^\\s>]+))','i').exec(tag||'');
+    return m?(m[1]!==undefined?m[1]:m[2]!==undefined?m[2]:m[3]):'';
+  }
+  function classes(tag) {return attr(tag,'class').split(/\s+/);}
+  function excluded(n) {
+    for(var p=n;p&&p!==root;p=p.parent){
+      if(/^(picture|table|ul|ol|li|header|footer|aside|nav|button|form|pre|code|svg|iframe|video|audio|h[1-6])$/.test(p.name))return true;
+      if(classes(p.tag).some(function(c){return /^(abbey-bio-box|abbey-affiliate-box|abbey-article-cta|gallery|wp-block-gallery|wp-block-media-text|wp-block-cover|wp-caption)$/.test(c)&&!(p.name==='figure'&&c==='wp-caption');}))return true;
+    }
+    return false;
+  }
+  function articleImage(n){
+    if(n.name!=='img'||excluded(n))return false;
+    var src=attr(n.tag,'src');
+    return /^(?:(?:https?:)?\/\/(?:www\.)?abbeyfloorcare\.co\.uk)?\/wp-content\/uploads\//i.test(src)&&
+      !/\/David_Allen\.jpg(?:[?#]|$)/i.test(src);
+  }
+  function imageCaption(n) {
+    var alt=attr(n.tag,'alt').trim();
+    if(!alt||/^(?:image|photo|photograph|picture|img|untitled)(?:[\s_-]*\d+)?$/i.test(alt)||/\.(?:jpe?g|png|webp|gif|heic)$/i.test(alt))return '';
+    // Preserve existing character entities without treating attribute text as HTML.
+    return alt.replace(/&(?!(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]+);)/gi,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+  function onlyChild(p,n){
+    return p&&p.closeStart!==undefined&&p.children.length===1&&p.children[0]===n&&
+      !source.slice(p.openEnd,n.start).trim()&&!source.slice(n.end,p.closeStart).trim();
+  }
+  function captionMarkup(c){return c?'<figcaption class="wp-caption-text">'+c+'</figcaption>':'';}
+  function figure(content,c,opening){return (opening||'<figure class="wp-caption aligncenter">')+content+captionMarkup(c)+'</figure>';}
+  function insideEdit(n){return edits.some(function(e){return n.start>=e.start&&n.end<=e.end;});}
+  var m;
+  while((m=tokens.exec(source))){
+    var tag=m[0],match=/^<(\/?)([a-z][\w:-]*)/i.exec(tag);
+    if(!match||/^(script|style|textarea)$/i.test(match[2]))continue;
+    var name=match[2].toLowerCase();
+    if(match[1]){
+      var last=stack[stack.length-1];
+      if(last.name===name){last.closeStart=m.index;last.end=tokens.lastIndex;stack.pop();}
+      continue;
+    }
+    var parent=stack[stack.length-1],n={name:name,tag:tag,start:m.index,openEnd:tokens.lastIndex,children:[],parent:parent};
+    parent.children.push(n);nodes.push(n);
+    if(voids.test(name)||/\/>$/.test(tag))n.end=tokens.lastIndex;
+    else stack.push(n);
+  }
+  // Convert well-formed legacy [caption] shortcodes, retaining real caption text.
+  var shortcodes=[],sc=/\[caption\b[^\]]*\]([\s\S]*?)\[\/caption\]/gi;
+  while((m=sc.exec(source))){
+    var range={start:m.index,end:sc.lastIndex};shortcodes.push(range);
+    var bodyStart=m.index+m[0].indexOf(']')+1,bodyEnd=sc.lastIndex-'[/caption]'.length;
+    var imgs=nodes.filter(function(n){return n.name==='img'&&n.start>=bodyStart&&n.end<=bodyEnd;});
+    if(imgs.length!==1||!articleImage(imgs[0]))continue;
+    var im=imgs[0],unit=im;
+    if(im.parent.name==='a'&&onlyChild(im.parent,im))unit=im.parent;
+    if(im.parent.name==='figure'||unit.end>bodyEnd||source.slice(bodyStart,unit.start).trim())continue;
+    var cap=source.slice(unit.end,bodyEnd).trim();
+    if(/<(?!\/?(?:em|strong|b|i|span|a|br)\b)/i.test(cap))continue;
+    // Shortcodes inside a paragraph need the surrounding paragraph removed
+    // when it contains nothing else; otherwise leave the original markup intact.
+    var container=unit.parent;
+    if(container.name==='p'){
+      if(container.closeStart===undefined||source.slice(container.openEnd,range.start).trim()||source.slice(range.end,container.closeStart).trim())continue;
+      range={start:container.start,end:container.end};
+    }
+    edits.push({start:range.start,end:range.end,text:figure(source.slice(unit.start,unit.end),cap||imageCaption(im))});
+  }
+  nodes.forEach(function(n){
+    if(!articleImage(n)||insideEdit(n)||shortcodes.some(function(x){return n.start>=x.start&&n.end<=x.end;}))return;
+    // Existing figures are kept and normalized separately, without nesting.
+    for(var p=n.parent;p&&p!==root;p=p.parent)if(p.name==='figure')return;
+    var unit=n;
+    if(unit.parent.name==='a'){
+      if(!onlyChild(unit.parent,unit))return;
+      unit=unit.parent;
+    }
+    var container=unit.parent,opening='';
+    if(container.name==='p'){
+      if(!onlyChild(container,unit)){
+        warnings.push('Inline article image left unchanged to preserve paragraph: '+attr(n.tag,'src'));return;
+      }
+      opening=container.tag.replace(/^<p\b/i,'<figure');
+      edits.push({start:container.start,end:container.end,text:figure(source.slice(unit.start,unit.end),imageCaption(n),opening)});
+    }else if(container===root||/^(article|section|main|div|body)$/.test(container.name)){
+      edits.push({start:unit.start,end:unit.end,text:figure(source.slice(unit.start,unit.end),imageCaption(n))});
+    }else{
+      warnings.push('Article image in complex markup left unchanged: '+attr(n.tag,'src'));
+    }
+  });
+  edits.sort(function(a,b){return b.start-a.start;});
+  var output=source,limit=source.length;
+  edits.forEach(function(e){if(e.end<=limit){output=output.slice(0,e.start)+e.text+output.slice(e.end);limit=e.start;}});
+  return output;
+}
+
 /** Verify dimensions for the exact uploaded or WordPress-generated image variant. */
 function glb_normalizeImages_(html) {
   var settings=ce_w6WpSettings_();
   var base=String(settings.site||'').replace(/\/$/,'');
   var warnings=[], cache={}, imageIndex=0;
   function attribute(tag,name) {
-    var match=new RegExp('\\b'+name+'\\s*=\\s*(?:"([^"]*)"|\\x27([^\\x27]*)\\x27|([^\\s>]+))','i').exec(tag);
+    var match=new RegExp('\\s'+name+'\\s*=\\s*(?:"([^"]*)"|\\x27([^\\x27]*)\\x27|([^\\s>]+))','i').exec(tag);
     return match?(match[1]!==undefined?match[1]:match[2]!==undefined?match[2]:match[3]):'';
   }
   function setAttribute(tag,name,value) {
@@ -594,7 +701,7 @@ function glb_normalizeImages_(html) {
     }catch(err){warnings.push('WordPress media lookup '+name+': '+String(err.message||err));}
     return null;
   }
-  var output=String(html||'').replace(/<img\b[^>]*>/gi,function(tag){
+  var output=glb_prepareArticleFigures_(html,warnings).replace(/<img\b[^>]*>/gi,function(tag){
     var url=attribute(tag,'src');
     if(!url)return tag;
     var isBio=/David_Allen\.jpg/i.test(url);
@@ -619,8 +726,10 @@ function glb_normalizeImages_(html) {
   output=output.replace(/<figure\b[^>]*>[\s\S]*?<\/figure\s*>/gi,function(figure){
     var opening=/^<figure\b[^>]*>/i.exec(figure);
     var imageTags=figure.match(/<img\b[^>]*>/gi)||[];
-    if(!opening||imageTags.length!==1||!/<figcaption\b/i.test(figure))return figure;
+    if(!opening||imageTags.length!==1)return figure;
     var img=imageTags[0],verifiedWidth=Number(attribute(img,'width'));
+    var figureSrc=attribute(img,'src');
+    if(!/^(?:(?:https?:)?\/\/(?:www\.)?abbeyfloorcare\.co\.uk)?\/wp-content\/uploads\//i.test(figureSrc)||/\/David_Allen\.jpg(?:[?#]|$)/i.test(figureSrc))return figure;
     var hasVerified=!!(verifiedWidth>0&&verifiedWidth<=30000&&dimensions(attribute(img,'src')));
     // Preserve an explicit, bounded pixel width; never upscale beyond verified source dimensions.
     var existingStyle=attribute(opening[0],'style');
@@ -637,7 +746,14 @@ function glb_normalizeImages_(html) {
       Object.keys(rules).forEach(function(k){keep.push(k+':'+rules[k]);});
       return setAttribute(tag,'style',keep.join(';')+';');
     }
-    var open=mergeStyle(opening[0],{'width':frameWidth,'max-width':'100%','box-sizing':'border-box'});
+    function addClasses(tag,required) {
+      var current=attribute(tag,'class').split(/\s+/).filter(Boolean);
+      required.forEach(function(c){if(current.indexOf(c)===-1)current.push(c);});
+      return setAttribute(tag,'class',current.join(' '));
+    }
+    var required=['wp-caption'];
+    if(!/\balign(?:left|right|center|none|wide|full)\b/i.test(attribute(opening[0],'class')))required.push('aligncenter');
+    var open=mergeStyle(addClasses(opening[0],required),{'width':frameWidth,'max-width':'100%','box-sizing':'border-box'});
     figure=open+figure.slice(opening[0].length);
     // The figure and its image share one rendered width, including on mobile.
     var changedImg=mergeStyle(img,hasVerified?
@@ -645,7 +761,7 @@ function glb_normalizeImages_(html) {
       {'display':'block','width':'auto','max-width':'100%','height':'auto'});
     figure=figure.replace(img,changedImg);
     figure=figure.replace(/<figcaption\b[^>]*>/i,function(caption){
-      return mergeStyle(caption,{'display':'block','width':'100%','max-width':'100%','box-sizing':'border-box'});
+      return mergeStyle(addClasses(caption,['wp-caption-text']),{'display':'block','width':'100%','max-width':'100%','box-sizing':'border-box'});
     });
     return figure;
   });
